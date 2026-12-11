@@ -32,7 +32,7 @@ fs.mkdirSync(OUT, { recursive: true });
   /* 1 個案概況 */
   await page.click('.rail a[data-sec="aStatus"]');
   await page.click('[data-fid="aaPhys"] >> text=退步');
-  await page.fill('input[aria-label="補充說明"] >> nth=0', '下肢較前次無力，室內需持助行器行走');
+  await page.fill('textarea[aria-label="補充說明"] >> nth=0', '下肢較前次無力，室內需持助行器行走');
   for (const id of ['aaPsych', 'aaHome', 'aaHabit']) await page.click(`[data-fid="${id}"] >> text=維持`);
   let d = await page.locator('.draftbody').innerText();
   ok(d === '1、 個案概況：與上次訪視評估相比，生理方面較前次退化，下肢較前次無力，室內需持助行器行走；心理、居家環境及生活習慣方面無明顯變化。', '個案概況：' + d);
@@ -41,7 +41,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.selectOption('select[aria-label="主要照顧者"]', '案女');
   await page.click('[aria-label="照顧負荷"] >> text=稍有負荷');
   await page.click('[aria-label="可提供協助"] >> text=有');
-  await page.fill('input[aria-label="協助內容"]', '案子假日會回家協助陪同就醫');
+  await page.fill('textarea[aria-label="協助內容"]', '案子假日會回家協助陪同就醫');
   d = await page.locator('.draftbody').innerText();
   ok(d === '2、 照顧者照顧狀況：主要照顧者為案女，主訴照顧上稍有負荷，案子假日會回家協助陪同就醫。', '照顧者：' + d);
   /* 3 服務使用狀況 */
@@ -209,7 +209,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.click('[data-fid="aaFreq"] >> text=維持不變');
   let ap = await page.evaluate(() => NAR.aaPlan(APP._S.rec.f, APP._S.st));
   const apl = ap.split(String.fromCharCode(10));
-  ok(ap.includes('BA01基本身體清潔:手動改過的文字') && /^於115年11月23日/.test(ap) && apl[apl.length - 1] === '-----' && apl[apl.length - 2] === '個管員：測試個管' && ap.split('個管員').length === 2, 'AA01 計畫執行規劃沿用手動修改的服務文字，開頭改為這次訪視');
+  ok(ap.includes('BA01基本身體清潔:手動改過的文字') && ap.startsWith('於' + await page.evaluate(() => NAR.rocLong(APP._S.rec.f.visitDate))) && apl[apl.length - 1] === '-----' && apl[apl.length - 2] === '個管員：測試個管' && ap.split('個管員').length === 2, 'AA01 計畫執行規劃沿用手動修改的服務文字，開頭改為這次訪視');
   ok(apl.indexOf('本案喘息額度自114年10月至115年09月。') === apl.indexOf('GA09居家喘息服務:42單位/年') + 1, 'AA01 喘息額度註記接在喘息服務後');
   await page.click('.rail a[data-sec="plan"]');
   ok(await page.locator('text=沿用撰寫計畫「產生計畫」裡的服務文字').count() === 1, '服務規劃頁說明沿用文字');
@@ -217,6 +217,31 @@ fs.mkdirSync(OUT, { recursive: true });
   await page.click('[data-fid="aaFreq"] >> text=調整');
   ap = await page.evaluate(() => NAR.aaPlan(APP._S.rec.f, APP._S.st));
   ok(!ap.includes('手動改過的文字') && ap.includes('BA01基本身體清潔'), '頻率改為「調整」：改依欄位產生');
+  /* 只有 AA01、沒有撰寫計畫的個案：也有「複評」，帶入 AA01 的基本資料、照顧問題與服務規劃，並疊進同一位個案的歷程 */
+  await page.setViewportSize({ width: 1280, height: 900 });
+  if (await page.locator('.top >> text=返回首頁').count()) {
+    await page.click('.top >> text=返回首頁');
+    if (await page.locator('.dialog').count()) await page.click('.dialog footer >> text=不儲存，離開');
+  }
+  await page.evaluate(() => { APP._open(APP._norm({ id: 'aaonly1', kind: 'aa01', updatedAt: Date.now(), f: { name: '陳只有阿', caseId: '777', caseNo: '115X00777', visitDate: '2026-12-01', cms: '5', identity: '第二類', address: '新北市泰山區', attendees: [{ rel: '案女', name: '', mode: '在場' }], problems: [{ no: 3, name: '行動能力' }], pCare: [{ code: 'BA01', name: '基本身體清潔', mode: 'week', n: '3', units: '1' }], aaPhys: '維持' }, changes: [] })); });
+  await page.click('.top >> text=返回首頁');
+  const aaHead = page.locator('.ghead', { hasText: '陳只有阿' });
+  ok(await aaHead.locator('.gacts button:text-is("複評")').count() === 1, '只有 AA01 的個案也有「複評」按鈕');
+  await aaHead.locator('.gacts button:text-is("複評")').click();
+  const rv2 = await page.evaluate(() => { const r = APP._S.rec, f = r.f; return { kind: r.kind, saved: r.saved, vt: f.visitType, name: f.name, id: f.caseId, no: f.caseNo, cms: f.cms, idt: f.identity, att: (f.attendees || []).length, probs: (f.problems || []).length, care: (f.pCare || []).map(l => l.code).join(), aa: f.aaPhys === undefined, prev: r.prev && r.prev.date, from: r.from && r.from.kind }; });
+  ok((rv2.kind || 'plan') === 'plan' && rv2.vt === '複評' && rv2.saved === false, '建立撰寫計畫（訪視類型複評、尚未儲存）');
+  ok(rv2.name === '陳只有阿' && rv2.id === '777' && rv2.no === '115X00777' && rv2.cms === '5' && rv2.idt === '第二類' && rv2.att === 1, '帶入 AA01 的基本資料與在場人員');
+  ok(rv2.probs === 1 && rv2.care === 'BA01', '帶入 AA01 的照顧問題與服務規劃');
+  ok(rv2.aa && rv2.prev === '2026-12-01' && rv2.from === 'aa01', '不帶 AA01 專用欄位；保留前次 AA01 供比對');
+  await page.click('.top button:text-is("儲存")');
+  await page.click('.top >> text=返回首頁');
+  const aaHead2 = await page.locator('.ghead', { hasText: '陳只有阿' }).innerText();
+  ok(aaHead2.includes('2 筆') && aaHead2.includes('撰寫計畫'), '複評疊進同一位個案的歷程（2 筆）：' + aaHead2.split(String.fromCharCode(10)).slice(0, 3).join(' '));
+  /* 之後再按複評：改帶這次的撰寫計畫（初次撰寫計畫） */
+  await page.locator('.ghead', { hasText: '陳只有阿' }).locator('.gacts button:text-is("複評")').click();
+  ok(await page.evaluate(() => APP._S.rec.prev && APP._S.rec.prev.f && APP._S.rec.prev.f.visitType === '複評' && !APP._S.rec.from), '有撰寫計畫之後，複評改帶撰寫計畫');
+  await page.click('.top >> text=返回首頁');
+  if (await page.locator('.dialog').count()) await page.click('.dialog footer >> text=不儲存，離開');
   ok(!errors.length, 'no page errors ' + errors.join(' | '));
   await browser.close();
   console.log(failed ? failed + ' FAILED' : 'ALL PASSED'); process.exit(failed ? 1 : 0);

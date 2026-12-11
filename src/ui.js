@@ -171,14 +171,27 @@ var UI = (function () {
   }
   function singleInput(def, obj, ctx) {
     var box = h('div', { class: 'chips' + (def.compact ? ' compact' : ''), role: 'radiogroup', 'aria-label': def.label || def.id }), btns = [];
+    var notes = def.note ? h('div', { class: 'notes' }) : null;
     if (def.prefix) box.appendChild(h('span', { class: 'affix', text: def.prefix }));
-    function sync() { btns.forEach(function (p) { p[0].setAttribute('aria-checked', obj[def.id] === p[1] ? 'true' : 'false'); }); }
+    function sync() {
+      btns.forEach(function (p) { p[0].setAttribute('aria-checked', obj[def.id] === p[1] ? 'true' : 'false'); });
+      if (!notes) return;
+      /* 選了選項才出現備註欄；備註存在「欄位__note」（文字） */
+      clear(notes);
+      var cur = opts(def).filter(function (o) { return o.v === obj[def.id]; })[0];
+      if (cur) {
+        var inp = h('input', { class: 'inp', type: 'text', style: 'width:13em', value: nz(obj[def.id + '__note']), placeholder: '備註（選填）', 'aria-label': (def.label || def.id) + ' 備註', oninput: function () { obj[def.id + '__note'] = inp.value; ctx.changed(); } });
+        notes.appendChild(h('label', null, [cur.l, inp]));
+      }
+      notes.hidden = !notes.firstChild;
+    }
     opts(def).forEach(function (o) {
       var b = h('button', { type: 'button', class: 'chip', role: 'radio', onclick: function () { obj[def.id] = obj[def.id] === o.v ? '' : o.v; sync(); ctx.changed(); } }, [o.l]);
       btns.push([b, o.v]); box.appendChild(b);
     });
     if (def.suffix) box.appendChild(h('span', { class: 'affix', text: def.suffix }));
-    sync(); return box;
+    sync();
+    return notes ? h('div', null, [box, notes]) : box;
   }
   function multiInput(def, obj, ctx) {
     var wrap = h('div'), box = h('div', { class: 'chips' + (def.compact ? ' compact' : ''), role: 'group', 'aria-label': def.label || def.id }), btns = [];

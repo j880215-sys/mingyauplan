@@ -121,6 +121,7 @@ var APP = (function () {
   /* 複評：整份帶入這位個案初次撰寫的計畫（最早一筆撰寫計畫），訪視類型改為複評、日期改今天；屬新紀錄，按「儲存」才存入。
      ids：清單上這位個案的個案編號／案號，初次計畫沒填時補上 */
   function cloneForReview(rec, ids) {
+    if (rec.kind === 'aa01') return reviewFromAA(rec, ids);
     var n = JSON.parse(JSON.stringify(rec));
     n.id = UI.uid(); n.kind = 'plan'; n.saved = false; n.createdAt = n.updatedAt = Date.now(); n.changes = [];
     delete n.from; delete n.prevProblems;
@@ -133,6 +134,21 @@ var APP = (function () {
     if (ids) { if (!nz(n.f.caseId) && ids.caseId) n.f.caseId = ids.caseId; if (!nz(n.f.caseNo) && ids.caseNo) n.f.caseNo = ids.caseNo; }
     delete n.f.outGoal; delete n.f.outPlan; n.f.outGoalEdited = false; n.f.outPlanEdited = false;
     openRec(n); saveNow(); UI.toast('已帶入「' + (nz(rec.f.name) || '未命名') + '」初次撰寫計畫（' + (NAR.rocLong(rec.f.visitDate) || '日期未填') + '）的全部內容，請修改有變動的地方');
+  }
+  /* 只有 AA01、沒有撰寫計畫的個案（因 AA01 才開始用本程式）：複評帶入 AA01 有的資料——
+     基本資料、在場人員、照顧問題與服務規劃；AA01 沒有的評估內容（生理、心理、家庭…）重新填 */
+  function reviewFromAA(rec, ids) {
+    var n = newRecord(), src = JSON.parse(JSON.stringify(rec.f));
+    AA_CARRY.forEach(function (k) { if (k.indexOf('aa') !== 0 && src[k] !== undefined) n.f[k] = src[k]; });
+    arr(n.f.pCare).concat(arr(n.f.pPro), arr(n.f.pAids), arr(n.f.pRespite), arr(n.f.pShort), arr(n.f.pOther)).forEach(function (l) { l.id = UI.uid(); });
+    var pf = JSON.parse(JSON.stringify(rec.f)); delete pf.outGoal; delete pf.outPlan; delete pf.outNote;
+    n.prev = { date: rec.f.visitDate || '', f: pf };
+    n.from = { id: rec.id, kind: 'aa01', date: rec.f.visitDate || '' };
+    n.f.visitDate = today(); n.f.visitType = '複評'; n.f.svcStatus = '使用服務中個案';
+    n.f.cmName = nz(rec.f.cmName) || S.st.cmName;
+    if (ids) { if (!nz(n.f.caseId) && ids.caseId) n.f.caseId = ids.caseId; if (!nz(n.f.caseNo) && ids.caseNo) n.f.caseNo = ids.caseNo; }
+    openRec(n); saveNow();
+    UI.toast('這位個案沒有撰寫計畫，已帶入最近一次 AA01（' + (NAR.rocLong(rec.f.visitDate) || '日期未填') + '）的基本資料、照顧問題與服務規劃，其他評估內容請重新填寫');
   }
   UI.refDate.fn = function () { return S.rec && S.rec.f ? S.rec.f.visitDate : ''; };
   function isUpd(rec) { return !!(rec || S.rec) && (rec || S.rec).kind === 'update'; }
@@ -540,6 +556,8 @@ var APP = (function () {
         /* 初次撰寫的計畫：訪視日期最早的撰寫計畫（日期相同取較早建立） */
         var firstPlan = g.recs.filter(function (m) { return (m.kind || 'plan') === 'plan'; })
           .sort(function (a, b) { return (a.date || '9999').localeCompare(b.date || '9999') || (a.updatedAt || 0) - (b.updatedAt || 0); })[0];
+        /* 沒有撰寫計畫（只有 AA01）的個案：複評從最近一次 AA01 帶入（g.recs 已依日期由新到舊） */
+        var rvSrc = firstPlan || g.recs.filter(function (m) { return m.kind === 'aa01'; })[0];
         var body = h('div', { class: 'gbody', hidden: !open });
         g.recs.forEach(function (m) { body.appendChild(recRow(m)); });
         var head = h('div', { class: 'ghead', role: 'button', tabindex: '0', 'aria-expanded': open ? 'true' : 'false', onclick: toggle, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } }, [
@@ -548,7 +566,7 @@ var APP = (function () {
             h('div', { class: 'cname' }, [g.caseId ? h('span', { class: 'caseno', text: '個案編號' + g.caseId }) : null, g.caseNo ? h('span', { class: 'caseno', text: '案號' + g.caseNo }) : null, h('span', { class: 'gname', text: g.name }), h('span', { class: 'gcount', text: g.recs.length + ' 筆' })]),
             h('div', { class: 'cmeta', text: '最近：' + kindName(latest) + (NAR.rocLong(latest.date) ? '　' + NAR.rocLong(latest.date) : '') })]),
           h('div', { class: 'gacts' }, [
-            firstPlan ? h('button', { type: 'button', class: 'btn sm', text: '複評', title: '帶入這位個案初次撰寫計畫的全部內容，建立新的複評', onclick: function (e) { e.stopPropagation(); var r = store.get(K.rec + firstPlan.id); if (r) cloneForReview(normalize(r), { caseId: g.caseId, caseNo: g.caseNo }); } }) : null,
+            rvSrc ? h('button', { type: 'button', class: 'btn sm', text: '複評', title: firstPlan ? '帶入這位個案初次撰寫計畫的全部內容，建立新的複評' : '這位個案只有 AA01：帶入最近一次 AA01 的基本資料、照顧問題與服務規劃，建立新的複評', onclick: function (e) { e.stopPropagation(); var r = store.get(K.rec + rvSrc.id); if (r) cloneForReview(normalize(r), { caseId: g.caseId, caseNo: g.caseNo }); } }) : null,
             base ? h('button', { type: 'button', class: 'btn sm', text: '建立AA01', title: '以這位個案最近一筆紀錄帶入資料，建立新的 AA01', onclick: function (e) { e.stopPropagation(); var r = store.get(K.rec + base.id); if (r) cloneForAA(normalize(r)); } }) : null
           ])
         ]);
@@ -1255,7 +1273,7 @@ var APP = (function () {
     var k = fkey(def), v, sel;
     switch (def.type) {
       case 'single':
-        v = UI.opts(def).map(function (o) { return ck(obj[def.id] === o.v, o.l); });
+        v = UI.opts(def).map(function (o) { var on = obj[def.id] === o.v; return ck(on, o.l, on && def.note ? nz(obj[def.id + '__note']) : ''); });
         if (def.prefix) v.unshift(document.createTextNode(def.prefix + ' ')); if (def.suffix) v.push(document.createTextNode(def.suffix));
         return { k: k, v: v };
       case 'multi':

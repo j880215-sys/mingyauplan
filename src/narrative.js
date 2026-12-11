@@ -375,10 +375,40 @@ var NAR = (function () {
     if (nz(f.eatNote)) parts.push(f.eatNote);
     return parts.length ? '個案' + sent(parts) : '';
   }
-  function phys(f) { return [physP1(f), physP2(f), physP3(f), physIADL(f), physP5(f)].filter(Boolean); }
+  function phys(f) { return withNotesArr([physP1(f), physP2(f), physP3(f), physIADL(f), physP5(f)].filter(Boolean), f, 'phys'); }
+
+  /* ---------- 評估表各題的逐項備註（疾病史另有寫法，不在此列）----------
+     接在該段文字最後，如「…營養狀況良好。（步態：平時使用四腳拐；看電視：每天下午）」 */
+  function noteLabel(fd) { return stripEnd(nz(fd.label).replace(/[【】]/g, '').replace(/（[^）]*）/g, '')); }
+  function optNotes(f, secId) {
+    if (typeof SCHEMA === 'undefined') return '';
+    var sec = SCHEMA.sections.filter(function (s) { return s.id === secId; })[0], out = [];
+    if (!sec) return '';
+    (sec.rows || []).forEach(function (r) {
+      if (r.showIf && !r.showIf(f)) return;
+      (r.fields || []).forEach(function (fd) {
+        if (!fd.note || fd.id === 'dx' || (fd.showIf && !fd.showIf(f))) return;
+        if (fd.type === 'single') {
+          var n = stripEnd(f[fd.id + '__note']);
+          if (nz(f[fd.id]) && n) out.push((noteLabel(fd) || f[fd.id]) + '：' + n);
+        } else if (fd.type === 'multi') {
+          var nm = f[fd.id + '__note'] || {};
+          arr(f[fd.id]).forEach(function (v) { var m = stripEnd(nm[v]); if (v !== '__other' && m) out.push(v + '：' + m); });
+        }
+      });
+    });
+    return out.length ? '（' + out.join('；') + '）' : '';
+  }
+  function withNotes(text, f, secId) { var n = optNotes(f, secId); return !n ? text : text ? text + n : n.slice(1, -1); }
+  function withNotesArr(a, f, secId) {
+    var n = optNotes(f, secId);
+    if (n) { if (a.length) a[a.length - 1] += n; else a.push(n.slice(1, -1)); }
+    return a;
+  }
 
   /* ---------- 貳-2 心理 ---------- */
-  function psych(f) {
+  function psych(f) { return withNotes(psychBase(f), f, 'psych'); }
+  function psychBase(f) {
     var parts = [];
     var md = arr(f.mood).map(function (x) { return { '平穩/配合': '情緒平穩', '開朗': '情緒開朗', '淡漠': '情緒較淡漠', '憂鬱/低落': '情緒較低落', '焦慮/易怒': '情緒較焦慮易怒' }[x] || x; });
     md.forEach(function (x) { parts.push(x); });
@@ -421,7 +451,8 @@ var NAR = (function () {
     }
     return sent(parts);
   }
-  function family(f) {
+  function family(f) { return withNotesArr(familyBase(f), f, 'family'); }
+  function familyBase(f) {
     var head = [];
     if (f.marital) {
       var s = nz(f.sons), d = nz(f.daughters), kid = '';
@@ -462,7 +493,8 @@ var NAR = (function () {
   }
 
   /* ---------- 貳-4 居家環境 ---------- */
-  function home(f) {
+  function home(f) { return withNotes(homeBase(f), f, 'home'); }
+  function homeBase(f) {
     var parts = [];
     var b = f.building, bs = '';
     if (b === '透天') bs = '透天厝' + (nz(f.floorsTotal) ? '(共' + nz(f.floorsTotal) + '層)' : '');
@@ -512,7 +544,8 @@ var NAR = (function () {
   }
 
   /* ---------- 貳-5 生活作息 ---------- */
-  function routine(f) {
+  function routine(f) { return withNotes(routineBase(f), f, 'routine'); }
+  function routineBase(f) {
     var parts = [];
     if (f.regular === '規律') parts.push('個案作息規律');
     if (f.regular === '不規律') parts.push('個案無規律作息');
@@ -687,7 +720,8 @@ var NAR = (function () {
     var rels = arr(f.attendees).map(function (a) { return nz(a.rel); }).filter(Boolean);
     return rels.length ? joinAnd(rels) : '個案';
   }
-  function svc(f) {
+  function svc(f) { return withNotes(svcBase(f), f, 'svc'); }
+  function svcBase(f) {
     var S = summary(f), out = [];
     if (f.svcStatus === '使用服務中個案') {
       var cur = [];

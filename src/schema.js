@@ -364,5 +364,20 @@ var SCHEMA = (function () {
     { id: 'output', group: '產出', nav: '產生計畫', title: '產生 AA01 計畫', custom: 'output' }
   ];
 
+  /* 115.12：評估表的單選、複選題都可以逐項加備註（基本資料與「週／月」「全日／半日」這類小單位選項除外）；
+     備註印在評估表該選項後面，並接在產生計畫該段文字的最後（疾病史維持原寫法） */
+  var NO_NOTE = { visitType: 1, withCM: 1, gender: 1, cms: 1, cmsAdj: 1, identity: 1, clientJoin: 1 };
+  sections.forEach(function (s) {
+    (s.rows || []).forEach(function (r) {
+      (r.fields || []).forEach(function (fd) { if ((fd.type === 'single' || fd.type === 'multi') && !fd.compact && !NO_NOTE[fd.id]) fd.note = true; });
+    });
+  });
+  /* 只有一行的補充說明改成 3 行、會隨內容長高的輸入框（J、K 項目代碼維持一行） */
+  function widen(fd) {
+    if (fd.type === 'text' && fd.w === '100%' && !/JK$/.test(fd.id || '')) { fd.type = 'textarea'; fd.rows = 3; }
+    if (fd.item) fd.item.forEach(widen);
+  }
+  sections.concat(aaSections).forEach(function (s) { (s.rows || []).forEach(function (r) { (r.fields || []).forEach(widen); }); });
+
   return { sections: sections, aaSections: aaSections, has: has };
 })();
