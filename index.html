@@ -540,7 +540,7 @@ body.loginmode { background: #1c3a40; }
 <div id="app"><noscript>這個程式需要瀏覽器開啟 JavaScript 才能使用。</noscript></div>
 <div id="print"></div>
 <script>
-/* 照顧計畫產生器 版本 2026.11.23；個案資料在裝置上加密後才同步到雲端（Firebase 台灣機房）
+/* 照顧計畫產生器 版本 2026.12.11；個案資料在裝置上加密後才同步到雲端（Firebase 台灣機房）
    © 明曜居家長照機構 版權所有，未經授權不得複製、修改或散布 */
 /*!
  * html2canvas 1.4.1 <https://html2canvas.hertzen.com>
@@ -1388,6 +1388,21 @@ var SCHEMA = (function () {
     { id: 'output', group: '產出', nav: '產生計畫', title: '產生 AA01 計畫', custom: 'output' }
   ];
 
+  /* 115.12：評估表的單選、複選題都可以逐項加備註（基本資料與「週／月」「全日／半日」這類小單位選項除外）；
+     備註印在評估表該選項後面，並接在產生計畫該段文字的最後（疾病史維持原寫法） */
+  var NO_NOTE = { visitType: 1, withCM: 1, gender: 1, cms: 1, cmsAdj: 1, identity: 1, clientJoin: 1 };
+  sections.forEach(function (s) {
+    (s.rows || []).forEach(function (r) {
+      (r.fields || []).forEach(function (fd) { if ((fd.type === 'single' || fd.type === 'multi') && !fd.compact && !NO_NOTE[fd.id]) fd.note = true; });
+    });
+  });
+  /* 只有一行的補充說明改成 3 行、會隨內容長高的輸入框（J、K 項目代碼維持一行） */
+  function widen(fd) {
+    if (fd.type === 'text' && fd.w === '100%' && !/JK$/.test(fd.id || '')) { fd.type = 'textarea'; fd.rows = 3; }
+    if (fd.item) fd.item.forEach(widen);
+  }
+  sections.concat(aaSections).forEach(function (s) { (s.rows || []).forEach(function (r) { (r.fields || []).forEach(widen); }); });
+
   return { sections: sections, aaSections: aaSections, has: has };
 })();
 
@@ -1768,10 +1783,40 @@ var NAR = (function () {
     if (nz(f.eatNote)) parts.push(f.eatNote);
     return parts.length ? '個案' + sent(parts) : '';
   }
-  function phys(f) { return [physP1(f), physP2(f), physP3(f), physIADL(f), physP5(f)].filter(Boolean); }
+  function phys(f) { return withNotesArr([physP1(f), physP2(f), physP3(f), physIADL(f), physP5(f)].filter(Boolean), f, 'phys'); }
+
+  /* ---------- 評估表各題的逐項備註（疾病史另有寫法，不在此列）----------
+     接在該段文字最後，如「…營養狀況良好。（步態：平時使用四腳拐；看電視：每天下午）」 */
+  function noteLabel(fd) { return stripEnd(nz(fd.label).replace(/[【】]/g, '').replace(/（[^）]*）/g, '')); }
+  function optNotes(f, secId) {
+    if (typeof SCHEMA === 'undefined') return '';
+    var sec = SCHEMA.sections.filter(function (s) { return s.id === secId; })[0], out = [];
+    if (!sec) return '';
+    (sec.rows || []).forEach(function (r) {
+      if (r.showIf && !r.showIf(f)) return;
+      (r.fields || []).forEach(function (fd) {
+        if (!fd.note || fd.id === 'dx' || (fd.showIf && !fd.showIf(f))) return;
+        if (fd.type === 'single') {
+          var n = stripEnd(f[fd.id + '__note']);
+          if (nz(f[fd.id]) && n) out.push((noteLabel(fd) || f[fd.id]) + '：' + n);
+        } else if (fd.type === 'multi') {
+          var nm = f[fd.id + '__note'] || {};
+          arr(f[fd.id]).forEach(function (v) { var m = stripEnd(nm[v]); if (v !== '__other' && m) out.push(v + '：' + m); });
+        }
+      });
+    });
+    return out.length ? '（' + out.join('；') + '）' : '';
+  }
+  function withNotes(text, f, secId) { var n = optNotes(f, secId); return !n ? text : text ? text + n : n.slice(1, -1); }
+  function withNotesArr(a, f, secId) {
+    var n = optNotes(f, secId);
+    if (n) { if (a.length) a[a.length - 1] += n; else a.push(n.slice(1, -1)); }
+    return a;
+  }
 
   /* ---------- 貳-2 心理 ---------- */
-  function psych(f) {
+  function psych(f) { return withNotes(psychBase(f), f, 'psych'); }
+  function psychBase(f) {
     var parts = [];
     var md = arr(f.mood).map(function (x) { return { '平穩/配合': '情緒平穩', '開朗': '情緒開朗', '淡漠': '情緒較淡漠', '憂鬱/低落': '情緒較低落', '焦慮/易怒': '情緒較焦慮易怒' }[x] || x; });
     md.forEach(function (x) { parts.push(x); });
@@ -1814,7 +1859,8 @@ var NAR = (function () {
     }
     return sent(parts);
   }
-  function family(f) {
+  function family(f) { return withNotesArr(familyBase(f), f, 'family'); }
+  function familyBase(f) {
     var head = [];
     if (f.marital) {
       var s = nz(f.sons), d = nz(f.daughters), kid = '';
@@ -1855,7 +1901,8 @@ var NAR = (function () {
   }
 
   /* ---------- 貳-4 居家環境 ---------- */
-  function home(f) {
+  function home(f) { return withNotes(homeBase(f), f, 'home'); }
+  function homeBase(f) {
     var parts = [];
     var b = f.building, bs = '';
     if (b === '透天') bs = '透天厝' + (nz(f.floorsTotal) ? '(共' + nz(f.floorsTotal) + '層)' : '');
@@ -1905,7 +1952,8 @@ var NAR = (function () {
   }
 
   /* ---------- 貳-5 生活作息 ---------- */
-  function routine(f) {
+  function routine(f) { return withNotes(routineBase(f), f, 'routine'); }
+  function routineBase(f) {
     var parts = [];
     if (f.regular === '規律') parts.push('個案作息規律');
     if (f.regular === '不規律') parts.push('個案無規律作息');
@@ -2080,7 +2128,8 @@ var NAR = (function () {
     var rels = arr(f.attendees).map(function (a) { return nz(a.rel); }).filter(Boolean);
     return rels.length ? joinAnd(rels) : '個案';
   }
-  function svc(f) {
+  function svc(f) { return withNotes(svcBase(f), f, 'svc'); }
+  function svcBase(f) {
     var S = summary(f), out = [];
     if (f.svcStatus === '使用服務中個案') {
       var cur = [];
@@ -2836,14 +2885,27 @@ var UI = (function () {
   }
   function singleInput(def, obj, ctx) {
     var box = h('div', { class: 'chips' + (def.compact ? ' compact' : ''), role: 'radiogroup', 'aria-label': def.label || def.id }), btns = [];
+    var notes = def.note ? h('div', { class: 'notes' }) : null;
     if (def.prefix) box.appendChild(h('span', { class: 'affix', text: def.prefix }));
-    function sync() { btns.forEach(function (p) { p[0].setAttribute('aria-checked', obj[def.id] === p[1] ? 'true' : 'false'); }); }
+    function sync() {
+      btns.forEach(function (p) { p[0].setAttribute('aria-checked', obj[def.id] === p[1] ? 'true' : 'false'); });
+      if (!notes) return;
+      /* 選了選項才出現備註欄；備註存在「欄位__note」（文字） */
+      clear(notes);
+      var cur = opts(def).filter(function (o) { return o.v === obj[def.id]; })[0];
+      if (cur) {
+        var inp = h('input', { class: 'inp', type: 'text', style: 'width:13em', value: nz(obj[def.id + '__note']), placeholder: '備註（選填）', 'aria-label': (def.label || def.id) + ' 備註', oninput: function () { obj[def.id + '__note'] = inp.value; ctx.changed(); } });
+        notes.appendChild(h('label', null, [cur.l, inp]));
+      }
+      notes.hidden = !notes.firstChild;
+    }
     opts(def).forEach(function (o) {
       var b = h('button', { type: 'button', class: 'chip', role: 'radio', onclick: function () { obj[def.id] = obj[def.id] === o.v ? '' : o.v; sync(); ctx.changed(); } }, [o.l]);
       btns.push([b, o.v]); box.appendChild(b);
     });
     if (def.suffix) box.appendChild(h('span', { class: 'affix', text: def.suffix }));
-    sync(); return box;
+    sync();
+    return notes ? h('div', null, [box, notes]) : box;
   }
   function multiInput(def, obj, ctx) {
     var wrap = h('div'), box = h('div', { class: 'chips' + (def.compact ? ' compact' : ''), role: 'group', 'aria-label': def.label || def.id }), btns = [];
@@ -3263,7 +3325,7 @@ var AUTH = (function () {
           h('div', { class: 'lg-divider', 'aria-hidden': 'true' }, [h('i'), svg(ICON.heart, 'lg-heart'), h('i')])
         ]),
         form,
-        h('p', { class: 'lg-foot' }, ['新北市私立明曜居家長照機構社區整合型中心專用　版本 2026.11.23', h('br'), '© 明曜居家長照機構 版權所有，未經授權不得複製、修改或散布'])
+        h('p', { class: 'lg-foot' }, ['新北市私立明曜居家長照機構社區整合型中心專用　版本 2026.12.11', h('br'), '© 明曜居家長照機構 版權所有，未經授權不得複製、修改或散布'])
       ])
     ]));
     setTimeout(function () { (user.value ? pw : user).focus(); }, 60);
@@ -3636,6 +3698,7 @@ var APP = (function () {
   /* 複評：整份帶入這位個案初次撰寫的計畫（最早一筆撰寫計畫），訪視類型改為複評、日期改今天；屬新紀錄，按「儲存」才存入。
      ids：清單上這位個案的個案編號／案號，初次計畫沒填時補上 */
   function cloneForReview(rec, ids) {
+    if (rec.kind === 'aa01') return reviewFromAA(rec, ids);
     var n = JSON.parse(JSON.stringify(rec));
     n.id = UI.uid(); n.kind = 'plan'; n.saved = false; n.createdAt = n.updatedAt = Date.now(); n.changes = [];
     delete n.from; delete n.prevProblems;
@@ -3648,6 +3711,21 @@ var APP = (function () {
     if (ids) { if (!nz(n.f.caseId) && ids.caseId) n.f.caseId = ids.caseId; if (!nz(n.f.caseNo) && ids.caseNo) n.f.caseNo = ids.caseNo; }
     delete n.f.outGoal; delete n.f.outPlan; n.f.outGoalEdited = false; n.f.outPlanEdited = false;
     openRec(n); saveNow(); UI.toast('已帶入「' + (nz(rec.f.name) || '未命名') + '」初次撰寫計畫（' + (NAR.rocLong(rec.f.visitDate) || '日期未填') + '）的全部內容，請修改有變動的地方');
+  }
+  /* 只有 AA01、沒有撰寫計畫的個案（因 AA01 才開始用本程式）：複評帶入 AA01 有的資料——
+     基本資料、在場人員、照顧問題與服務規劃；AA01 沒有的評估內容（生理、心理、家庭…）重新填 */
+  function reviewFromAA(rec, ids) {
+    var n = newRecord(), src = JSON.parse(JSON.stringify(rec.f));
+    AA_CARRY.forEach(function (k) { if (k.indexOf('aa') !== 0 && src[k] !== undefined) n.f[k] = src[k]; });
+    arr(n.f.pCare).concat(arr(n.f.pPro), arr(n.f.pAids), arr(n.f.pRespite), arr(n.f.pShort), arr(n.f.pOther)).forEach(function (l) { l.id = UI.uid(); });
+    var pf = JSON.parse(JSON.stringify(rec.f)); delete pf.outGoal; delete pf.outPlan; delete pf.outNote;
+    n.prev = { date: rec.f.visitDate || '', f: pf };
+    n.from = { id: rec.id, kind: 'aa01', date: rec.f.visitDate || '' };
+    n.f.visitDate = today(); n.f.visitType = '複評'; n.f.svcStatus = '使用服務中個案';
+    n.f.cmName = nz(rec.f.cmName) || S.st.cmName;
+    if (ids) { if (!nz(n.f.caseId) && ids.caseId) n.f.caseId = ids.caseId; if (!nz(n.f.caseNo) && ids.caseNo) n.f.caseNo = ids.caseNo; }
+    openRec(n); saveNow();
+    UI.toast('這位個案沒有撰寫計畫，已帶入最近一次 AA01（' + (NAR.rocLong(rec.f.visitDate) || '日期未填') + '）的基本資料、照顧問題與服務規劃，其他評估內容請重新填寫');
   }
   UI.refDate.fn = function () { return S.rec && S.rec.f ? S.rec.f.visitDate : ''; };
   function isUpd(rec) { return !!(rec || S.rec) && (rec || S.rec).kind === 'update'; }
@@ -4055,6 +4133,8 @@ var APP = (function () {
         /* 初次撰寫的計畫：訪視日期最早的撰寫計畫（日期相同取較早建立） */
         var firstPlan = g.recs.filter(function (m) { return (m.kind || 'plan') === 'plan'; })
           .sort(function (a, b) { return (a.date || '9999').localeCompare(b.date || '9999') || (a.updatedAt || 0) - (b.updatedAt || 0); })[0];
+        /* 沒有撰寫計畫（只有 AA01）的個案：複評從最近一次 AA01 帶入（g.recs 已依日期由新到舊） */
+        var rvSrc = firstPlan || g.recs.filter(function (m) { return m.kind === 'aa01'; })[0];
         var body = h('div', { class: 'gbody', hidden: !open });
         g.recs.forEach(function (m) { body.appendChild(recRow(m)); });
         var head = h('div', { class: 'ghead', role: 'button', tabindex: '0', 'aria-expanded': open ? 'true' : 'false', onclick: toggle, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } }, [
@@ -4063,7 +4143,7 @@ var APP = (function () {
             h('div', { class: 'cname' }, [g.caseId ? h('span', { class: 'caseno', text: '個案編號' + g.caseId }) : null, g.caseNo ? h('span', { class: 'caseno', text: '案號' + g.caseNo }) : null, h('span', { class: 'gname', text: g.name }), h('span', { class: 'gcount', text: g.recs.length + ' 筆' })]),
             h('div', { class: 'cmeta', text: '最近：' + kindName(latest) + (NAR.rocLong(latest.date) ? '　' + NAR.rocLong(latest.date) : '') })]),
           h('div', { class: 'gacts' }, [
-            firstPlan ? h('button', { type: 'button', class: 'btn sm', text: '複評', title: '帶入這位個案初次撰寫計畫的全部內容，建立新的複評', onclick: function (e) { e.stopPropagation(); var r = store.get(K.rec + firstPlan.id); if (r) cloneForReview(normalize(r), { caseId: g.caseId, caseNo: g.caseNo }); } }) : null,
+            rvSrc ? h('button', { type: 'button', class: 'btn sm', text: '複評', title: firstPlan ? '帶入這位個案初次撰寫計畫的全部內容，建立新的複評' : '這位個案只有 AA01：帶入最近一次 AA01 的基本資料、照顧問題與服務規劃，建立新的複評', onclick: function (e) { e.stopPropagation(); var r = store.get(K.rec + rvSrc.id); if (r) cloneForReview(normalize(r), { caseId: g.caseId, caseNo: g.caseNo }); } }) : null,
             base ? h('button', { type: 'button', class: 'btn sm', text: '建立AA01', title: '以這位個案最近一筆紀錄帶入資料，建立新的 AA01', onclick: function (e) { e.stopPropagation(); var r = store.get(K.rec + base.id); if (r) cloneForAA(normalize(r)); } }) : null
           ])
         ]);
@@ -4770,7 +4850,7 @@ var APP = (function () {
     var k = fkey(def), v, sel;
     switch (def.type) {
       case 'single':
-        v = UI.opts(def).map(function (o) { return ck(obj[def.id] === o.v, o.l); });
+        v = UI.opts(def).map(function (o) { var on = obj[def.id] === o.v; return ck(on, o.l, on && def.note ? nz(obj[def.id + '__note']) : ''); });
         if (def.prefix) v.unshift(document.createTextNode(def.prefix + ' ')); if (def.suffix) v.push(document.createTextNode(def.suffix));
         return { k: k, v: v };
       case 'multi':
