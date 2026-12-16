@@ -486,6 +486,16 @@ var APP = (function () {
     S.lastDraft = t;
   }
 
+  /* 首頁上方的裝飾：珊瑚紅弧帶、右側水藍色塊、淡灰手繪線圈（跟著頁面捲走）；明曜 logo 浮水印另外固定在畫面中央 */
+  function homeDeco() {
+    var d = h('div', { class: 'homedeco', 'aria-hidden': 'true' });
+    d.innerHTML = '<svg class="dk-band" viewBox="0 0 1440 48" preserveAspectRatio="none"><path d="M0 0h1110c-60 22-170 40-330 42-230 3-450-6-640-10C80 31 30 31 0 33z"/><path class="dk-line" d="M560 0c90 14 250 22 380 16"/></svg>' +
+      '<svg class="dk-blob" viewBox="0 0 200 340" preserveAspectRatio="xMaxYMid meet"><path d="M200 0c-62 40-104 92-112 160-6 62 44 128 112 180z"/></svg>' +
+      '<svg class="dk-loop" viewBox="0 0 1440 400" preserveAspectRatio="none"><path vector-effect="non-scaling-stroke" d="M70 260C58 196 196 168 380 160c180-8 262-74 440-112 140-30 240-10 270 68 22 58 110 118 240 156 92 28 54 118-150 104-200-14-420-26-620-8C342 386 84 352 70 260z"/>' +
+      '<path vector-effect="non-scaling-stroke" d="M1040 150c90 40 210 60 330 52"/></svg>';
+    return d;
+  }
+
   /* ============================================================
      首頁（個案清單）
      ============================================================ */
@@ -496,19 +506,21 @@ var APP = (function () {
     var list = h('div', { class: 'caselist' }), q = h('input', { class: 'inp casesearch', type: 'search', placeholder: '搜尋姓名、個案編號或案號', 'aria-label': '搜尋個案', value: S.caseQ || '' });
     q.addEventListener('input', function () { S.caseQ = q.value; drawList(); });
     drawList();
+    app.appendChild(homeDeco());
     app.appendChild(h('div', { class: 'homewrap' }, [
+      h('div', { class: 'homehead' }, [
       h('div', { class: 'hero' }, [h('span', { class: 'mark', 'aria-hidden': 'true' }), h('div', null, [h('h1', { text: '照顧計畫產生器' }), h('div', { class: 'org', text: ORG })])]),
-      h('p', { class: 'lead', text: '家訪時在手機、平板或電腦上點選評估表，程式會同步寫出可貼進衛福部照顧管理系統（CMS）的「計畫目標」與「計畫執行規劃」。' }),
-      h('div', { class: 'modes' }, [
-        h('button', { type: 'button', class: 'mode', onclick: function () { openRec(newRecord()); } }, [h('b', { text: '撰寫計畫' }), h('span', { text: '初評、出備初評、複評：依訪視評估表從頭寫出完整的計畫目標與計畫執行規劃' })]),
-        h('button', { type: 'button', class: 'mode', onclick: function () { openRec(newAA()); } }, [h('b', { text: 'AA01' }), h('span', { text: '舊計畫保留、新內容疊在 CMS 最上方。也可以在下方個案清單按「建立AA01」帶入舊資料' })])
-      ]),
       h('div', { class: 'homeacts' }, [
         S.sess ? h('span', { class: 'whoami' }, ['目前登入', h('b', { text: S.sess.name }), '（' + S.sess.u + '）', CLOUDON ? syncBadge() : null]) : null,
         h('button', { type: 'button', class: 'btn', text: '匯入存檔', title: '打開之前存的 PDF（訪視評估表、計畫內容、計畫更新異動）或舊版 html 檔', onclick: function () { UI.pickFile(importRec); } }),
         h('button', { type: 'button', class: 'btn', text: '設定', onclick: openSettings }),
         h('button', { type: 'button', class: 'btn', text: '使用說明', onclick: openHelp }),
         S.sess ? h('button', { type: 'button', class: 'btn', text: '登出', onclick: askLogout }) : null
+      ])]),
+      h('p', { class: 'lead', text: '家訪時在手機、平板或電腦上點選評估表，程式會同步寫出可貼進衛福部照顧管理系統（CMS）的「計畫目標」與「計畫執行規劃」。' }),
+      h('div', { class: 'modes' }, [
+        h('button', { type: 'button', class: 'mode', onclick: function () { openRec(newRecord()); } }, [h('b', { text: '撰寫計畫' }), h('span', { text: '初評、出備初評、複評：依訪視評估表從頭寫出完整的計畫目標與計畫執行規劃' })]),
+        h('button', { type: 'button', class: 'mode', onclick: function () { openRec(newAA()); } }, [h('b', { text: 'AA01' }), h('span', { text: '舊計畫保留、新內容疊在 CMS 最上方。也可以在下方個案清單按「建立AA01」帶入舊資料' })])
       ]),
       S.idx.length > 1 ? h('div', { class: 'listhead' }, [h('h2', { text: '個案' }), q]) : null,
       list,
