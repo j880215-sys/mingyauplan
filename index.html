@@ -147,6 +147,10 @@ textarea.inp { resize: vertical; line-height: 1.75; min-height: 72px; }
 .inwrap { display: flex; align-items: center; gap: 6px; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .inline > span { color: var(--label2); }
+.hiprow { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); align-items: center; gap: 4px 10px; margin: 14px 0; }
+.hiprow .help { grid-column: 2; }
+.hipres { margin: 18px 0 10px; padding: 12px 16px; border-radius: 12px; background: var(--fill2); color: var(--label2); }
+.hipres.on { color: var(--label); font-size: 18px; }
 select.inp { width: auto; padding-right: 30px; max-width: 100%; }
 .help { font-size: 13px; color: var(--label3); }
 .affix.or { margin: 0 4px 0 8px; color: var(--label3); }
@@ -839,7 +843,7 @@ table.resg tbody tr.dead:hover td { background: #eceff2; }
 <div id="app"><noscript>這個程式需要瀏覽器開啟 JavaScript 才能使用。</noscript></div>
 <div id="print"></div>
 <script>
-/* 照顧計畫產生器 版本 2026.12.16；個案資料在裝置上加密後才同步到雲端（Firebase 台灣機房）
+/* 照顧計畫產生器 版本 2026.12.29；個案資料在裝置上加密後才同步到雲端（Firebase 台灣機房）
    © 明曜居家長照機構 版權所有，未經授權不得複製、修改或散布 */
 /*!
  * html2canvas 1.4.1 <https://html2canvas.hertzen.com>
@@ -1397,13 +1401,13 @@ var SCHEMA = (function () {
         { id: 'vision', type: 'multi', label: '視力', options: ['正常', '近視', '老花', '白內障', '黃斑部病變', '可看清大字/電視', '視力模糊', '失明'] },
         { id: 'hearing', type: 'multi', label: '聽力', options: [{ v: '正常', l: '正常(可聽清個管問題)' }, '重聽', '使用助聽器'] },
         { id: 'conscious', type: 'single', label: '意識', options: ['清醒', '嗜睡', '混亂'] },
-        { id: 'cognition', type: 'single', label: '認知', options: ['正常', '輕微退化', '失智'] },
+        { id: 'cognition', type: 'single', label: '認知', options: ['正常', '退化', '失智'] },
         { id: 'comm', type: 'single', label: '溝通', options: ['可完整回覆', '簡短回覆', '點頭搖頭', '無口語/無法回覆'] },
         { id: 'lang', type: 'multi', label: '語言', other: true, options: ['國', '台', '客'] },
         { id: 'sensNote', type: 'textarea', label: '補充', rows: 2, ph: '如：經常會有文不對題或答非所問情形', add: true }
       ] },
       { label: '(三) 四肢行走、移位及活動', fields: [
-        { id: 'limbs', type: 'multi', label: '四肢', options: ['四肢正常', '偏癱', '肌力退化'] },
+        { id: 'limbs', type: 'multi', label: '四肢', options: ['四肢正常', '偏癱', '乏力', '肌力退化'] },
         { id: 'hemiSide', type: 'multi', label: '偏癱側', options: ['左', '右'], showIf: function (f) { return has(f, 'limbs', '偏癱'); } },
         { id: 'weakPart', type: 'multi', label: '退化部位', options: ['上肢', '下肢'], showIf: function (f) { return has(f, 'limbs', '肌力退化'); }, add: true },
         { id: 'mp', type: 'muscle', label: '肌力（0–5分，選填）' },
@@ -1411,7 +1415,7 @@ var SCHEMA = (function () {
         { id: 'gaitAssist', type: 'single', label: '協助程度', options: ['輕', '中', '重'], showIf: function (f) { return f.gait === '不穩需攙扶'; } },
         { id: 'walkAid', type: 'multi', label: '行走輔具', other: true, options: ['無需輔具', '單拐', '四腳拐', '助行器', '助步車', '輪椅'], add: true },
         { id: 'rise', type: 'single', label: '翻身起身', options: ['可自行', '需協助'], add: true },
-        { id: 'transfer', type: 'single', label: '移位', options: ['可自行', { v: '需人協助', l: '需人協助(BA10)' }, '需人推輪椅'] },
+        { id: 'transfer', type: 'single', label: '移位', options: ['可自行', '需人協助', '需人推輪椅'] },
         { id: 'stairs', type: 'single', label: '上下樓梯', options: ['可自行', { v: '需攙扶', l: '需攙扶(BA12)' }, '無法上下樓'] },
         { id: 'outdoor', type: 'single', label: '外出', options: ['可自行外出', '需有人陪同', '無法外出'], add: true },
         { id: 'fallHas', type: 'single', label: '近半年跌倒', options: ['無', '有'], add: true },
@@ -1437,8 +1441,8 @@ var SCHEMA = (function () {
         { id: 'bathPart', type: 'multi', label: '協助內容', other: true, options: ['後背', '下肢'], showIf: function (f) { return f.bath === '需部份協助'; } },
         { id: 'bathFull', type: 'multi', label: '方式', other: true, options: ['床上擦澡', '到宅沐浴車'], showIf: function (f) { return f.bath === '完全需他人協助'; } },
         { id: 'bathClean', type: 'single', label: '清潔度', options: ['良好', '欠佳'], add: true },
-        { id: 'toilet', type: 'multi', label: '如廁方式（可複選）', options: ['可自行至廁所', '需他人協助如廁', '使用便盆椅', '臥床使用尿布', '預防性穿尿片'], add: true },
-        { id: 'urine', type: 'multi', label: '解尿', options: ['自理', '尿布', '尿管', { v: '頻尿', add: 1 }, { v: '偶有滲尿或不及如廁', add: 1 }, { v: '失禁', add: 1 }] },
+        { id: 'toilet', type: 'multi', label: '如廁方式（可複選）', options: ['可自行至廁所', '需他人協助如廁', '使用便盆椅', '使用尿布', '預防性穿尿片'], other: true, add: true },
+        { id: 'urine', type: 'multi', label: '解尿', other: true, options: ['自理', '尿布', '尿管', { v: '頻尿', add: 1 }, { v: '偶有滲尿或不及如廁', add: 1 }, { v: '失禁', add: 1 }] },
         { id: 'diaperHelp', type: 'multi', label: '', options: ['需清潔更換'], showIf: function (f) { return has(f, 'urine', '尿布'); } },
         { id: 'urineNote', type: 'text', label: '解尿補充', w: '100%' },
         { id: 'stool', type: 'multi', label: '解便', options: ['正常', '便秘', '腹瀉'] },
@@ -1455,7 +1459,7 @@ var SCHEMA = (function () {
         { id: 'teeth', type: 'multi', label: '牙口', options: ['正常', '缺牙', '假牙'] },
         { id: 'denture', type: 'multi', label: '假牙種類', options: ['活動假牙', '植入式假牙'], showIf: function (f) { return has(f, 'teeth', '假牙'); } },
         { type: 'inline', label: '餐食', parts: ['一天', { id: 'mealsDay', type: 'number', w: '4em' }, '餐；每餐約', { id: 'portion', type: 'text', w: '5em', ph: '半' }, '碗'] },
-        { id: 'texture', type: 'multi', label: '食物質地', options: ['一般', '軟質', '細碎', '流質'] },
+        { id: 'texture', type: 'multi', label: '食物質地', other: true, options: ['一般', '軟質', '細碎', '泥餐', '流質'] },
         { id: 'choke', type: 'single', label: '嗆咳情形', options: ['無', '偶爾', '頻繁'] },
         { id: 'chokeWhen', type: 'multi', label: '嗆咳時機', options: ['喝水', '進食'], showIf: function (f) { return f.choke === '偶爾' || f.choke === '頻繁'; } },
         { id: 'appetite', type: 'single', label: '食慾', options: ['良好', '普通', '較差'], add: true },
@@ -1544,8 +1548,8 @@ var SCHEMA = (function () {
         { id: 'bed', type: 'multi', label: '臥室床型', options: [{ v: '單人床', add: 1 }, { v: '雙人床', add: 1 }, '照顧床', { v: '和室地板', add: 1 }] },
         { id: 'bedRail', type: 'single', label: '床邊扶手', options: ['有', '無'], add: true },
         { id: 'bedFlow', type: 'single', label: '臥室動線', options: ['順暢', '狹小'] },
-        { id: 'bathEnv', type: 'multi', label: '衛浴', options: ['乾濕分離', { v: '無乾濕分離', add: 1 }, '有扶手', '有防滑墊', '無扶手/地面濕滑易跌', { v: '有浴缸', add: 1 }, { v: '有門檻', add: 1 }] },
-        { id: 'aidsHave', type: 'multi', label: '已備有輔具', other: true, options: ['拐杖/四腳拐', '助行器', '輪椅', '氣墊床', '照顧床', '便盆椅', '洗澡椅'] },
+        { id: 'bathEnv', type: 'multi', label: '衛浴', other: true, options: ['乾濕分離', { v: '無乾濕分離', add: 1 }, '有扶手', '有防滑墊', '無扶手/地面濕滑易跌', { v: '有浴缸', add: 1 }, { v: '有門檻', add: 1 }] },
+        { id: 'aidsHave', type: 'multi', label: '已備有輔具', other: true, options: ['單拐', '四腳拐', '助行器', '輪椅', '氣墊床', '照顧床', '便盆椅', '洗澡椅'] },
         { id: 'aidsNeed', type: 'single', label: '需申購/評估', options: ['無', '有'] },
         { id: 'aidsNeedNote', type: 'text', label: '需求項目', w: '100%', ph: '如：爬梯機、衛浴扶手、沐浴椅', showIf: function (f) { return f.aidsNeed === '有'; } },
         { id: 'homeNote', type: 'textarea', label: '補充', rows: 2, ph: '如：與案孫女同睡一間臥室；家中飼有狗', add: true }
@@ -1738,6 +1742,8 @@ var NAR = (function () {
     return a;
   }
   function has(f, id, v) { return arr(f[id]).indexOf(v) >= 0; }
+  /* 只取「其他」欄填的文字 */
+  function others(f, id) { return has(f, id, '__other') ? splitList(f[id + '__other']) : []; }
 
   /* ---------- 日期（民國） ---------- */
   function roc(dateStr) {
@@ -1893,7 +1899,7 @@ var NAR = (function () {
     if (f.conscious === '清醒') parts.push('意識清楚');
     if (f.conscious === '嗜睡') parts.push('意識較嗜睡');
     if (f.conscious === '混亂') parts.push('意識混亂');
-    if (f.cognition === '輕微退化') parts.push('認知功能輕微退化');
+    if (f.cognition === '退化') parts.push('認知功能退化');
     if (f.cognition === '失智') parts.push('有失智情形');
     var lg = vals(f, 'lang');
     if (lg.length && !(lg.length === 1 && lg[0] === '國')) {
@@ -1924,6 +1930,7 @@ var NAR = (function () {
     var parts = [], l = arr(f.limbs);
     if (l.indexOf('四肢正常') >= 0) parts.push('四肢活動度良好');
     if (l.indexOf('偏癱') >= 0) { var sd = arr(f.hemiSide); parts.push((sd.length === 2 ? '雙' : (sd[0] || '')) + '側偏癱'); }
+    if (l.indexOf('乏力') >= 0) parts.push('四肢乏力');
     if (l.indexOf('肌力退化') >= 0) {
       var wp = arr(f.weakPart);
       parts.push(wp.length === 1 ? wp[0] + '較無力' : '四肢肌力退化');
@@ -1997,16 +2004,16 @@ var NAR = (function () {
     /* 排泄 */
     var u = arr(f.urine), st = arr(f.stool);
     var incont = u.indexOf('失禁') >= 0 || u.indexOf('偶有滲尿或不及如廁') >= 0;
-    var plain = u.indexOf('尿布') < 0 && u.indexOf('尿管') < 0 && !incont && st.indexOf('便秘') < 0 && st.indexOf('腹瀉') < 0;
+    var plain = u.indexOf('__other') < 0 && u.indexOf('尿布') < 0 && u.indexOf('尿管') < 0 && !incont && st.indexOf('便秘') < 0 && st.indexOf('腹瀉') < 0;
     var tl = arr(f.toilet), selfT = tl.indexOf('可自行至廁所') >= 0;
     if (selfT && plain && (u.length || st.length)) parts.push('大小便可自行至廁所如廁，暫無大小便失禁或不及如廁情形');
     else {
       if (selfT) parts.push('可自行至廁所如廁');
       if (tl.indexOf('需他人協助如廁') >= 0) parts.push('如廁需他人協助');
       if (tl.indexOf('使用便盆椅') >= 0) parts.push('平時使用便盆椅如廁');
-      if (tl.indexOf('臥床使用尿布') >= 0) parts.push('臥床使用尿布');
+      if (tl.indexOf('使用尿布') >= 0) parts.push('使用尿布');
       if (u.indexOf('自理') >= 0 && !selfT) parts.push('解尿可自理');
-      if (u.indexOf('尿布') >= 0 && tl.indexOf('臥床使用尿布') < 0) parts.push('目前使用尿布');
+      if (u.indexOf('尿布') >= 0 && tl.indexOf('使用尿布') < 0) parts.push('目前使用尿布');
       if (has(f, 'diaperHelp', '需清潔更換')) parts.push('尿布需他人協助清潔更換');
       if (u.indexOf('尿管') >= 0) parts.push('目前留置尿管');
       if (u.indexOf('頻尿') >= 0) parts.push('有頻尿情形');
@@ -2018,6 +2025,7 @@ var NAR = (function () {
     }
     if (u.indexOf('頻尿') >= 0 && parts.indexOf('有頻尿情形') < 0) parts.push('有頻尿情形');
     if (tl.indexOf('預防性穿尿片') >= 0) parts.push('平時預防性穿著尿片');
+    parts = parts.concat(others(f, 'toilet'), others(f, 'urine'));
     if (nz(f.urineNote)) parts.push(f.urineNote);
     if (nz(f.stoolNote)) parts.push(f.stoolNote);
     var sk = arr(f.skin);
@@ -2044,6 +2052,17 @@ var NAR = (function () {
     if (!(h > 0) || !(w > 0)) return '';
     return (w / Math.pow(h / 100, 2)).toFixed(2);
   }
+  /* 臥床或無法站立、量不到體重時，用臀圍（可再加上臂中圍，較準）推估體重（公斤，一位小數）。
+     公式：溫敏杰等，〈長期照護個案體重之推估〉，慈濟醫學雜誌 2000;12(4):259-265（台灣五所護理之家 152 位住民） */
+  function estWeight(sex, hip, mac) {
+    hip = parseFloat(hip); mac = parseFloat(mac);
+    if (!(hip > 0) || (sex !== '男' && sex !== '女')) return '';
+    var w = sex === '男' ? (mac > 0 ? -33.420 + 0.793 * hip + 0.791 * mac : -33.813 + 1.032 * hip)
+      : (mac > 0 ? -37.187 + 0.745 * hip + 0.831 * mac : -42.673 + 1.059 * hip);
+    return w > 0 ? String(Math.round(w * 10) / 10) : '';
+  }
+  /* 目前的體重是不是推估值：帶入後又自己改了體重，就當作實際測量。回傳「臀圍」「臀圍及上臂圍」或空字串 */
+  function wtEstBy(f) { return nz(f.wtEst) && nz(f.wtEst) === nz(f.weight) ? (nz(f.macCm) ? '臀圍及上臂圍' : '臀圍') : ''; }
   function bmiCat(b) { b = parseFloat(b); if (!(b > 0)) return ''; return b < 18.5 ? '過輕' : (b < 24 ? '正常' : '過重'); }
   function physP5(f) {
     var parts = [], mb = arr(f.mealBy), src = [];
@@ -2064,7 +2083,7 @@ var NAR = (function () {
     if (nz(f.mealsDay)) meal.push('一天' + nz(f.mealsDay) + '餐');
     if (nz(f.portion)) meal.push('每餐約' + nz(f.portion) + '碗分量');
     if (meal.length) parts.push(meal.join('，'));
-    var tx = arr(f.texture).map(function (x) { return { '一般': '一般飲食', '軟質': '軟食', '細碎': '細碎飲食', '流質': '流質飲食' }[x] || x; });
+    var tx = vals(f, 'texture').map(function (x) { return { '一般': '一般飲食', '軟質': '軟食', '細碎': '細碎飲食', '流質': '流質飲食' }[x] || x; });
     if (tx.length) parts.push('食物質地以' + joinAnd(tx) + '為主');
     if (f.choke === '無') parts.push('無嗆咳情形');
     if (f.choke === '偶爾') parts.push((arr(f.chokeWhen).length ? arr(f.chokeWhen).join('或') + '時' : '') + '偶有嗆咳情形');
@@ -2072,10 +2091,10 @@ var NAR = (function () {
     if (f.appetite === '良好') parts.push('食慾良好');
     if (f.appetite === '普通') parts.push('食慾普通');
     if (f.appetite === '較差') parts.push('近期食慾較差');
-    var b = bmiOf(f);
+    var b = bmiOf(f), eb = wtEstBy(f), wt = '體重' + (eb ? '約' : '') + nz(f.weight) + '公斤' + (eb ? '（以' + eb + '推估）' : '');
     if (has(f, 'wtUnknown', '未測量')) parts.push('體重未測量');
-    else if (b) parts.push('身高' + nz(f.height) + '公分、體重' + nz(f.weight) + '公斤，BMI' + b);
-    else if (nz(f.weight)) parts.push('體重' + nz(f.weight) + '公斤');
+    else if (b) parts.push('身高' + nz(f.height) + '公分、' + wt + '，BMI' + b);
+    else if (nz(f.weight)) parts.push(wt);
     if (f.wtChange === '穩定') parts.push('近期體重穩定');
     if (f.wtChange === '增加' || f.wtChange === '減少') parts.push('近' + (nz(f.wtMonths) || '○') + '個月體重' + f.wtChange + (nz(f.wtKg) || '○') + '公斤');
     if (f.nutrition) parts.push('營養狀況' + f.nutrition);
@@ -2241,6 +2260,7 @@ var NAR = (function () {
     var eq = ['有扶手', '有防滑墊'].filter(function (x) { return be.indexOf(x) >= 0; }).map(function (x) { return x.slice(1); });
     if (eq.length) bp.push('設有' + joinAnd(eq));
     if (be.indexOf('無扶手/地面濕滑易跌') >= 0) bp.push('無扶手且地面濕滑易跌');
+    bp = bp.concat(others(f, 'bathEnv'));
     if (bp.length) parts.push('衛浴' + bp.join('，'));
     var ah = vals(f, 'aidsHave');
     if (ah.length) parts.push('現家中備有' + joinAnd(ah));
@@ -2490,6 +2510,7 @@ var NAR = (function () {
     if (f.cognition === '失智' || has(f, 'dx', '失智症')) return '失智症影響';
     if (has(f, 'limbs', '肌力退化')) { var wp = arr(f.weakPart); return wp.length === 1 ? wp[0] + '無力' : '四肢無力'; }
     if (has(f, 'limbs', '偏癱')) return '肢體偏癱';
+    if (has(f, 'limbs', '乏力')) return '四肢乏力';
     if (f.gait === '輪椅代步' || f.gait === '不穩需攙扶') return '下肢無力';
     return '';
   }
@@ -2539,7 +2560,7 @@ var NAR = (function () {
     if (f.groom === '需部份協助' || f.groom === '需完全協助') s[3] = 1;
     if (f.dress === '需部份協助' || f.dress === '完全需他人協助') s[4] = 1;
     if (has(f, 'urine', '失禁') || has(f, 'urine', '偶有滲尿或不及如廁') || has(f, 'urine', '尿布')) s[5] = 1;
-    if (has(f, 'toilet', '需他人協助如廁') || has(f, 'toilet', '使用便盆椅') || has(f, 'toilet', '臥床使用尿布')) s[6] = 1;
+    if (has(f, 'toilet', '需他人協助如廁') || has(f, 'toilet', '使用便盆椅') || has(f, 'toilet', '使用尿布')) s[6] = 1;
     if (f.transfer === '需人協助' || f.transfer === '需人推輪椅' || f.rise === '需協助') s[7] = 1;
     if (f.gait === '不穩需攙扶' || f.gait === '輪椅代步' || f.gait === '臥床') s[8] = 1;
     if (f.stairs === '需攙扶' || f.stairs === '無法上下樓') s[9] = 1;
@@ -2550,7 +2571,7 @@ var NAR = (function () {
     if (has(f, 'med', '需他人提醒督促') || has(f, 'med', '他人拿藥給個案服用') || f.medRegular === '不規律' || f.medRegular === '偶爾忘記') s[14] = 1;
     if (f.finance === '部分協助' || f.finance === '完全依賴') s[15] = 1;
     if (f.comm === '點頭搖頭' || f.comm === '無口語/無法回覆' || f.comm === '簡短回覆') s[16] = 1;
-    if (f.cognition === '失智' || f.cognition === '輕微退化') s[17] = 1;
+    if (f.cognition === '失智' || f.cognition === '退化') s[17] = 1;
     if (f.painHas === '有') s[18] = 1;
     if (f.gait === '臥床') s[19] = 1;
     if (has(f, 'skin', '乾燥')) s[20] = 1;
@@ -3003,7 +3024,7 @@ var NAR = (function () {
     problems: problems, problemDefault: problemDefault, suggestProblems: suggestProblems, suggestCause: suggestCause,
     goals: goals, goalsAuto: goalsAuto, goalText: goalText, plan: plan, careLineText: careLineText, proLineText: proLineText,
     aidLineText: aidLineText, yearLineText: yearLineText, unitsAuto: unitsAuto, unitsOf: unitsOf, freqText: freqText,
-    summary: summary, checks: checks, bmiOf: bmiOf, bmiCat: bmiCat, participants: participants,
+    summary: summary, checks: checks, bmiOf: bmiOf, bmiCat: bmiCat, estWeight: estWeight, wtEstBy: wtEstBy, participants: participants,
     defaultDiscuss: defaultDiscuss, quotaFill: quotaFill, isReview: isReview, planDiff: planDiff, MUSCLE: MUSCLE, MUSCLE_OLD: MUSCLE_OLD, SLOTS: SLOTS, gridDays: gridDays,
     aaStatus: aaStatus, aaCarer: aaCarer, aaSvc: aaSvc, aaProblems: aaProblems, aaGoalLines: aaGoalLines, aaGoalText: aaGoalText, aaPlan: aaPlan, aaNote: aaNote, aaChecks: aaChecks,
     aaRespiteNote: aaRespiteNote, planSvcBody: planSvcBody, planSvcGen: planSvcGen, aaUsesPlanText: aaUsesPlanText, aaUseFromPlan: aaUseFromPlan, AA_EVAL: AA_EVAL, AA_SEP: AA_SEP,
@@ -3355,12 +3376,44 @@ var UI = (function () {
   }
   function bmiInput(def, obj, ctx) {
     var out = h('b', { text: '—' }), cat = h('span', { class: 'help' });
-    function sync() { var b = NAR.bmiOf(obj); out.textContent = b || '—'; cat.textContent = b ? '（' + NAR.bmiCat(b) + '）' : ''; }
+    function sync() { var b = NAR.bmiOf(obj), eb = NAR.wtEstBy(obj); out.textContent = b || '—'; cat.textContent = (b ? '（' + NAR.bmiCat(b) + '）' : '') + (eb ? '體重以' + eb + '推估' : ''); }
     var c2 = { changed: function () { sync(); ctx.changed(); }, conds: ctx.conds };
-    var el = h('div', { class: 'inline' }, [h('span', { text: '身高' }), textInput({ id: 'height', type: 'number', w: '5.5em', aria: '身高' }, obj, c2), h('span', { text: 'cm ／ 體重' }),
+    var el = h('div', { class: 'inline' });
+    function draw() { clear(el); [h('span', { text: '身高' }), textInput({ id: 'height', type: 'number', w: '5.5em', aria: '身高' }, obj, c2), h('span', { text: 'cm ／ 體重' }),
       textInput({ id: 'weight', type: 'number', w: '5.5em', aria: '體重' }, obj, c2), h('span', { text: 'kg ／ BMI' }), out, cat,
-      multiInput({ id: 'wtUnknown', options: ['未測量'], compact: 1, label: '體重未測量' }, obj, c2)]);
-    sync(); return el;
+      multiInput({ id: 'wtUnknown', options: ['未測量'], compact: 1, label: '體重未測量' }, obj, c2),
+      h('button', { type: 'button', class: 'btn sm', text: '臀圍換算', title: '無法量體重時，用臀圍推估', onclick: function () { hipDialog(obj, function () { draw(); ctx.changed(); }); } })
+    ].forEach(function (x) { el.appendChild(x); }); sync(); }
+    draw(); return el;
+  }
+  /* 臀圍換算體重：填臀圍（上臂圍選填）→ 帶入體重欄，並記下是推估值。公式見 NAR.estWeight */
+  function hipDialog(obj, done) {
+    var t = { gender: nz(obj.gender), hipCm: nz(obj.hipCm), macCm: nz(obj.macCm) }, res = h('p', { class: 'hipres', role: 'status' }), c = { changed: calc };
+    /* 回傳 { w: 推估體重 } 或 { msg: 還不能換算的原因 } */
+    function check() {
+      var hip = parseFloat(t.hipCm), mac = parseFloat(t.macCm);
+      if (!t.gender) return { msg: '請先選性別，男女公式不同。' };
+      if (!nz(t.hipCm)) return { msg: '請填臀圍。' };
+      if (!(hip >= 60 && hip <= 160)) return { msg: '臀圍請填 60～160 公分，請確認數字。' };
+      if (nz(t.macCm) && !(mac >= 10 && mac <= 60)) return { msg: '上臂圍請填 10～60 公分，請確認數字；沒有量就留空。' };
+      return { w: NAR.estWeight(t.gender, hip, mac) };
+    }
+    function calc() { var r = check(); res.textContent = r.w ? '推估體重：約 ' + r.w + ' 公斤' : r.msg; res.classList.toggle('on', !!r.w); }
+    function row(label, el, hint) { return h('div', { class: 'hiprow' }, [h('b', { text: label }), el, hint ? h('span', { class: 'help', text: hint }) : null]); }
+    dialog('用臀圍換算體重', h('div', null, [
+      h('p', { class: 'cmhint', text: '給臥床或無法站立、量不到體重的個案使用。結果是推估值，計畫文字會註明「推估」；能實際量體重時，請以實測為準。' }),
+      row('性別', singleInput({ id: 'gender', label: '換算用性別', options: ['男', '女'] }, t, c)),
+      row('臀圍', textInput({ id: 'hipCm', type: 'number', w: '6em', aria: '臀圍', suffix: '公分' }, t, c), '用皮尺量臀部最寬的地方，不要包含尿布'),
+      row('上臂圍', textInput({ id: 'macCm', type: 'number', w: '6em', aria: '上臂圍', suffix: '公分' }, t, c), '選填，有量會比較準。手肘彎 90 度，量肩膀到手肘的中間'),
+      res,
+      h('p', { class: 'help', text: '公式出處：〈長期照護個案體重之推估〉，慈濟醫學雜誌，2000 年（台灣護理之家住民 152 人）' })
+    ]), [{ label: '取消' }, { label: '帶入體重', pri: true, on: function () {
+      var r = check(); if (!r.w) { calc(); toast(r.msg); return false; }
+      if (!nz(obj.gender)) obj.gender = t.gender;
+      obj.hipCm = nz(t.hipCm); obj.macCm = nz(t.macCm); obj.weight = obj.wtEst = r.w; obj.wtUnknown = [];
+      done();
+    } }]);
+    calc();
   }
   function sketchInput(def, obj, ctx) {
     var W = 720, H = 380, cv = h('canvas', { class: 'sketch', width: W, height: H, 'aria-label': def.label }), g = cv.getContext('2d'), drawing = false, last = null, undo = [];
@@ -3624,7 +3677,7 @@ var AUTH = (function () {
           h('div', { class: 'lg-divider', 'aria-hidden': 'true' }, [h('i'), svg(ICON.heart, 'lg-heart'), h('i')])
         ]),
         form,
-        h('p', { class: 'lg-foot' }, ['新北市私立明曜居家長照機構社區整合型中心專用　版本 2026.12.16', h('br'), '© 明曜居家長照機構 版權所有，未經授權不得複製、修改或散布'])
+        h('p', { class: 'lg-foot' }, ['新北市私立明曜居家長照機構社區整合型中心專用　版本 2026.12.29', h('br'), '© 明曜居家長照機構 版權所有，未經授權不得複製、修改或散布'])
       ])
     ]));
     setTimeout(function () { (user.value ? pw : user).focus(); }, 60);
@@ -4041,6 +4094,19 @@ var APP = (function () {
     /* 身分別改為單選「第一類～第三類」：舊資料 ['三類','身障'] → '第三類'（身障另見身心障礙證明欄） */
     if (Array.isArray(f.identity)) f.identity = ['一類', '二類', '三類'].filter(function (x) { return f.identity.indexOf(x) >= 0; }).map(function (x) { return '第' + x; })[0] || '';
   }
+  /* 選項改名：舊資料的認知「輕微退化」改稱「退化」、如廁「臥床使用尿布」改稱「使用尿布」。
+     已備有輔具「拐杖/四腳拐」拆成「單拐」「四腳拐」後無法判斷是哪一種，舊值移到「其他」保留原意（不用「/」，以免被拆成兩項） */
+  function migrateWording(f) {
+    if (!f) return;
+    if (f.cognition === '輕微退化') f.cognition = '退化';
+    if (Array.isArray(f.toilet)) f.toilet = f.toilet.map(function (v) { return v === '臥床使用尿布' ? '使用尿布' : v; });
+    var i = Array.isArray(f.aidsHave) ? f.aidsHave.indexOf('拐杖/四腳拐') : -1;
+    if (i < 0) return;
+    f.aidsHave.splice(i, 1);
+    var old = '拐杖或四腳拐';
+    if (f.aidsHave.indexOf('__other') < 0) { f.aidsHave.push('__other'); f.aidsHave__other = old; }
+    else f.aidsHave__other = nz(f.aidsHave__other) ? f.aidsHave__other + '、' + old : old;
+  }
   function normalize(rec) {
     var b = blankF(); rec.f = rec.f || {};
     ['attendees', 'members', 'problems', 'pCare', 'pPro', 'pAids', 'pRespite', 'pShort', 'pOther'].forEach(function (k) { if (!Array.isArray(rec.f[k])) rec.f[k] = b[k]; });
@@ -4049,6 +4115,7 @@ var APP = (function () {
     migrateVendors(rec.f); if (rec.prev) migrateVendors(rec.prev.f);
     migrateVisitType(rec.f); if (rec.prev) migrateVisitType(rec.prev.f);
     migrateMulti(rec.f); if (rec.prev) migrateMulti(rec.prev.f);
+    migrateWording(rec.f); if (rec.prev) migrateWording(rec.prev.f);
     delete rec.f.rvMode; delete rec.f.rvCond; delete rec.draftChange;      /* 複評摘要版、舊的異動草稿已整併到「計畫更新／異動」 */
     return rec;
   }
@@ -5190,7 +5257,7 @@ var APP = (function () {
         return { k: '肌力（0–5分）', blk: fig };
       case 'bmi':
         var b = NAR.bmiOf(obj);
-        return { k: '身高體重', v: [document.createTextNode('身高 '), valEl(obj.height), document.createTextNode(' cm　體重 '), valEl(obj.weight), document.createTextNode(' kg　BMI '),
+        return { k: '身高體重', v: [document.createTextNode('身高 '), valEl(obj.height), document.createTextNode(' cm　體重 '), valEl(obj.weight), document.createTextNode(' kg' + (NAR.wtEstBy(obj) ? '（推估：臀圍 ' + nz(obj.hipCm) + ' cm' + (nz(obj.macCm) ? '、上臂圍 ' + nz(obj.macCm) + ' cm' : '') + '）' : '') + '　BMI '),
           b ? valEl(b + '（' + NAR.bmiCat(b) + '）') : blankEl(), arr(obj.wtUnknown).length ? document.createTextNode('（未測量）') : null].filter(Boolean) };
       case 'date': return { k: k, v: [NAR.rocLong(obj[def.id]) ? valEl(NAR.rocLong(obj[def.id])) : blankEl('＿＿年＿＿月＿＿日')] };
       case 'byear': return { k: nz(obj.birthYear) ? k : '年齡', v: [byText(obj) ? valEl(byText(obj)) : blankEl()] };
