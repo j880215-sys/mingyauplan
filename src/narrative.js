@@ -954,12 +954,19 @@ var NAR = (function () {
       var on = joinAnd(S.other.map(function (l) { return nz(l.name); }));
       sh.push('提供' + on + '服務'); names.push(on);
     }
+    /* 沒有專屬句型的服務（居家護理指導 CD02、社區式服務 BD…）：只選這些時用通用句；只有備用項目就留空，由 checks 提醒自行填寫 */
+    if (!names.length) {
+      var gen = arr(f.pCare).filter(function (l) { return /^BD/.test(nz(l.code)); }).concat(S.pro).filter(function (l) { return l.mode !== 'spare'; })
+        .map(function (l) { return nz(l.name || l.code).replace(/服務$/, ''); }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+      if (!gen.length) return { short: '', mid: '', long: '' };
+      sh.push('提供' + joinAnd(gen) + '服務'); names.push(joinAnd(gen));
+    }
     midEff.push(fallRisk ? pick(['服務期間無跌倒事件發生', '服務過程安全無跌倒', '個案無跌倒或意外事件']) : pick(['服務期間安全', '服務過程順利', '服務使用無礙']));
-    var nmAll = joinAnd(names), qol = '提升整體生活品質' + (care ? '，減輕照顧負荷' : '');
+    var nmAll = joinAnd(names), lg = lgEff.length ? lgEff.join('，') + '，' : '', qol = '提升整體生活品質' + (care ? '，減輕照顧負荷' : '');
     return {
       short: sh.join('；') + '。',
       mid: pick(['追蹤' + nmAll + '使用情形，' + midEff.join('，'), '持續追蹤' + nmAll + '服務狀況，確保' + midEff.join('，'), '個案穩定使用' + nmAll + '，' + midEff.join('，')]) + '。',
-      long: pick(['穩定提供' + nmAll + '，' + lgEff.join('，') + '，' + qol, '維持' + nmAll + '穩定使用，使' + lgEff.join('，') + '，進而' + qol, '個案長期穩定接受' + nmAll + '，' + lgEff.join('，') + '，延緩失能並' + qol]) + '。'
+      long: pick(['穩定提供' + nmAll + '，' + lg + qol, '維持' + nmAll + '穩定使用，' + (lg && '使') + lg + '進而' + qol, '個案長期穩定接受' + nmAll + '，' + lg + '延緩失能並' + qol]) + '。'
     };
   }
   function goals(f) {
@@ -1132,7 +1139,7 @@ var NAR = (function () {
     if (!n) w.push({ msg: '尚未勾選照顧問題', sec: 'problems', fid: 'probgrid' });
     else if (n > 5) w.push({ msg: '照顧問題勾了 ' + n + ' 項，AA01 只需列前 5 項', sec: 'problems', fid: 'probgrid' });
     arr(f.problems).forEach(function (p) { if (!stripEnd(p.desc)) w.push({ msg: '照顧問題「' + p.name + '」尚未寫改善情形', sec: 'problems', fid: 'prob-' + p.no }); });
-    if (!goals(f).short) w.push({ msg: '照顧計畫目標尚未產生（請先選服務規劃）', sec: 'goals', fid: '' });
+    if (!goals(f).short) w.push({ msg: summary(f).any ? NO_GOAL : '照顧計畫目標尚未產生（請先選服務規劃）', sec: 'goals', fid: '' });
     return w;
   }
 
@@ -1269,6 +1276,7 @@ var NAR = (function () {
   }
 
   /* ---------- 檢核 ---------- */
+  var NO_GOAL = '照顧計畫目標沒有自動產生（目前只有「需要時使用」或還沒填頻率的項目），請自行填寫';
   function checks(f) {
     var w = [];
     function add(sec, msg, fid) { w.push({ sec: sec, msg: msg, fid: fid || '' }); }
@@ -1291,6 +1299,7 @@ var NAR = (function () {
     if (S.respite.length && !nz(f.pRespitePeriod)) add('plan', '喘息服務尚未填寫額度區間', 'pRespitePeriod');
     S.respite.concat(S.short).forEach(function (l) { if (!nz(l.units)) add('plan', nz(l.code) + nz(l.name) + ' 尚未填寫年度單位數', 'line-' + l.id); });
     if (S.short.length && !nz(f.pShortPeriod)) add('plan', '短照服務尚未填寫額度區間', 'pShortPeriod');
+    if (S.any && !goals(f).short) add('goals', NO_GOAL);
     if (isReview(f) && !nz(f.rvPlan)) add('output', '複評：尚未填寫「與前次計畫不同之處」', 'rvPlan');
     return w;
   }

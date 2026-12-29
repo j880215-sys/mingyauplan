@@ -214,6 +214,21 @@ const OUT = process.env.SHOT_DIR || path.join(__dirname, 'shots');
   await fp.emulateMedia({ media: 'print' });
   await fp.pdf({ path: path.join(OUT, 'form_print.pdf'), format: 'A4', printBackground: true });
   await fp.close();
+  /* 目標：只選居家護理指導、社區式服務或備用項目時，不可只印出「。」（用語為使用者 2026-12-29 決定） */
+  const goalOf = (f, v) => page.evaluate(([f, v]) => { const x = Object.assign({ members: [], problems: [], goalVar: v }, f); return Object.assign(NAR.goals(x), { warn: NAR.checks(x).filter(c => c.sec === 'goals').length, aa: NAR.aaChecks(x).filter(c => c.sec === 'goals').length }); }, [f, v || 0]);
+  const CD = { pPro: [{ id: 'p', code: 'CD02', name: '居家護理指導與諮詢' }] }, BD = (m, n) => ({ pCare: [{ id: 'c', code: 'BD01', name: '社區式協助沐浴', mode: m || 'week', n: n, each: '1' }] });
+  {
+  let g = await goalOf(CD);
+  ok(g.short === '提供居家護理指導與諮詢服務。' && g.mid === '追蹤居家護理指導與諮詢使用情形，服務期間安全。' && g.long === '穩定提供居家護理指導與諮詢，提升整體生活品質。' && !g.warn, '只選 CD02：目標用通用句（' + g.short + g.mid + g.long + '）');
+  g = await goalOf(BD('week', 2)); ok(g.short === '提供社區式協助沐浴服務。' && !g.warn, '只選社區式服務：' + g.short);
+  g = await goalOf(Object.assign({}, CD, BD('week', 2))); ok(g.short === '提供社區式協助沐浴及居家護理指導與諮詢服務。', '兩種都選：' + g.short);
+  const three = []; for (const v of [0, 1, 2]) for (const f of [CD, BD('week', 2), { pOther: [{ id: 'o', code: '', name: '營養餐飲' }] }]) { const x = await goalOf(f, v); three.push(x.short, x.mid, x.long); }
+  ok(three.every(x => x.length > 6 && !/，，|。。|^。|，。|使，|服務服務/.test(x)), '三種寫法都沒有空句或重複標點（' + three.filter(x => /，，|使，|^。/.test(x)).join('｜') + '）');
+  g = await goalOf({ pCare: [{ id: 'c', code: 'BA14', name: '陪同就醫', mode: 'spare', each: '1' }] });
+  ok(g.short === '' && g.mid === '' && g.long === '' && g.warn === 1 && g.aa === 1, '只有備用（需要時使用）的項目：目標留空並提醒個管師填寫');
+  g = await goalOf({ pCare: [{ id: 'c', code: 'BA14', name: '陪同就醫', mode: 'spare', each: '1' }], goalEdited: true, goalShort: '自己寫的', goalMid: 'a', goalLong: 'b' }); ok(g.short === '自己寫的' && !g.warn, '自己填好目標後就不再提醒');
+  g = await goalOf({ pCare: [{ id: 'a', code: 'BA07', name: '協助沐浴及洗頭', mode: 'week', n: 2, each: '1' }], pPro: CD.pPro }); ok(/^提供每週二天居家服務/.test(g.short) || /居家服務/.test(g.short) && !/護理指導/.test(g.short), '有居家服務時，原本的寫法不變（' + g.short + '）');
+  }
   console.log('errors:', errors.length ? errors : 'none');
   console.log(failed ? 'FAILED ' + failed : 'ALL PASSED');
   await browser.close(); process.exit(failed || errors.length ? 1 : 0);
