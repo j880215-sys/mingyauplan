@@ -41,6 +41,7 @@ node test/aa01_test.js      # AA01：建立、各分頁文字、三段產出、P
 node test/grid_test.js      # 週間排程表
 node test/age_test.js       # 出生年次換算年齡
 node test/cloud_test.js     # 雲端：加密存放、舊資料上傳、換裝置、離線、密碼更換、刪除、登出
+node test/sync_test.js      # 兩台裝置同時使用、離線、雲端拒絕寫入、讀取失敗、「其他」欄斜線
 node test/new_test.js       # 額度帶入、目標換寫法、跳到未填欄位、身障選項、複評比對、交通單位簡稱轉換
 node test/output_test.js    # 存成 PDF 的兩段＝產生計畫最終文字（含手動修改）：新計畫、複評、AA01
 node test/notes_test.js     # 評估表逐項備註（畫面、評估表 PDF、產生計畫文字）、一行補充說明改多行

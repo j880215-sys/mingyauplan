@@ -23,7 +23,8 @@ var NAR = (function () {
   }
   function clause(parts) { return parts.map(stripEnd).filter(Boolean).join('，'); }
   function sent(parts) { var s = clause(arr(parts)); return s ? s + '。' : ''; }
-  function splitList(s) { return nz(s).split(/[、,，\/\n]+/).map(nz).filter(Boolean); }
+  /* 斜線不拆：常用在日期、分量（12/5、1/2） */
+  function splitList(s) { return nz(s).split(/[、,，\n]+/).map(nz).filter(Boolean); }
   /* 複選值（去除「其他」標記，並把其他文字併入） */
   function vals(f, id) {
     var a = arr(f[id]).filter(function (v) { return v !== '__other'; });

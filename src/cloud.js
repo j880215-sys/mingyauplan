@@ -20,7 +20,7 @@ var CLOUD = (function () {
   var DOMAIN = 'mingyauaunit-8bd6d.firebaseapp.com';
   var ITER = 310000;
   var T = { app: null, auth: null, db: null, fb: null, uid: null, u: null, key: null,
-    mem: {}, settings: null, unsub: null, timers: {}, inflight: 0, failed: 0, online: navigator.onLine !== false, onRemote: null, onStatus: null };
+    mem: {}, settings: null, unsub: null, timers: {}, inflight: 0, fly: {}, bad: {}, broken: false, persisted: false, cacheOnly: false, online: navigator.onLine !== false, onRemote: null, onStatus: null };
 
   function FB() { return window.__FAKE_FIREBASE__ || window.firebase; }       /* 測試時以模擬的 firebase 取代 */
   function available() { var f = FB(); return !!(f && f.initializeApp && window.crypto && crypto.subtle && window.indexedDB); }
@@ -30,7 +30,7 @@ var CLOUD = (function () {
     T.app = T.fb.apps && T.fb.apps.length ? T.fb.app() : T.fb.initializeApp(CFG);
     T.auth = T.fb.auth();
     T.db = T.fb.firestore();
-    try { var p = T.db.enablePersistence({ synchronizeTabs: true }); if (p && p.catch) p.catch(function () { }); } catch (e) { }
+    try { var p = T.db.enablePersistence({ synchronizeTabs: true }); if (p && p.then) p.then(function () { T.persisted = true; status(); }, function () { }); } catch (e) { }
     window.addEventListener('online', function () { T.online = true; status(); });
     window.addEventListener('offline', function () { T.online = false; status(); });
   }
@@ -150,43 +150,76 @@ var CLOUD = (function () {
   function caseRef(id) { return T.db.doc('users/' + T.uid + '/cases/' + id); }
   function setRef() { return T.db.doc('users/' + T.uid + '/meta/settings'); }
   function clone(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
-  /* 讀入全部個案並持續接收其他裝置的更新 */
+  /* ---------- 版本標記：避免兩台裝置互相蓋掉 ----------
+     每份紀錄的 _vv（在加密內容裡）記下它包含了哪些分頁、到什麼時間為止的修改。
+     收到的版本若包含本機的全部修改＝比較新，直接採用；兩邊各有對方沒有的修改＝同時改過，兩份都留下。 */
+  var ME = Math.random().toString(36).slice(2, 8);
+  function bump(vv) {
+    var o = {}; vv = vv || {};
+    Object.keys(vv).sort(function (a, b) { return vv[b] - vv[a]; }).slice(0, 40).forEach(function (k) { o[k] = vv[k]; });
+    o[ME] = Math.max(Date.now(), (vv[ME] || 0) + 1); return o;
+  }
+  function covers(a, b) { a = a || {}; b = b || {}; return Object.keys(b).every(function (k) { return (a[k] || 0) >= b[k]; }); }
+  function judge(remote, mine) {
+    var r = covers(remote._vv, mine._vv), m = covers(mine._vv, remote._vv), later = (remote.updatedAt || 0) > (mine.updatedAt || 0);
+    if (r) return m && !later ? 'old' : 'new';
+    return m && !later ? 'old' : 'both';                 /* 標記較舊、時間卻較新：由還沒更新的舊版網頁寫入，也當成同時改過 */
+  }
+  /* 兩邊都改過：雲端那份留在原位，本機這份另存一筆；編號由內容時間決定，多台裝置同時處理也只會多一筆 */
+  function keepBoth(id, remote) {
+    var mine = T.mem[id], cid = id + '-' + (mine.updatedAt || 0).toString(36);
+    clearTimeout(T.timers[id]); delete T.timers[id]; delete T.bad[id];
+    T.mem[id] = remote;
+    if (JSON.stringify(mine.f) === JSON.stringify(remote.f)) return null;
+    mine.id = cid; mine.conflictOf = id; T.mem[cid] = mine; schedule(cid, writeCase(cid));
+    return cid;
+  }
+  /* 畫面上這份是不是已經落後（另一台裝置存了新的） */
+  function stale(rec) { var cur = rec && T.mem[rec.id]; return !!cur && !covers(rec._vv, cur._vv); }
+
+  /* 讀入全部個案並持續接收其他裝置的更新；讀取失敗就 reject，由畫面停下來說明（不可當成空的，否則會用預設值蓋掉雲端） */
   function load(onRemote) {
     T.onRemote = onRemote || null;
     var first = true;
-    var sp = setRef().get().then(function (s) { return s.exists ? open(s.data()).then(function (v) { T.settings = v; }, function () { }) : null; }, function () { });
-    var cp = new Promise(function (res) {
+    var sp = setRef().get().then(function (s) { return s.exists ? open(s.data()).then(function (v) { T.settings = v; }) : null; })
+      .catch(function (e) { throw err('load-settings', e && e.message); });
+    var cp = new Promise(function (res, rej) {
       T.unsub = col().onSnapshot(function (snap) {
         var initial = first; first = false;
+        T.cacheOnly = !!(snap.metadata && snap.metadata.fromCache);
         var jobs = snap.docChanges().map(function (ch) {
           if (ch.type === 'removed') return Promise.resolve({ id: ch.doc.id, rec: null });
-          if (!initial && ch.doc.metadata && ch.doc.metadata.hasPendingWrites) return Promise.resolve(null);   /* 自己剛寫的 */
           var d = ch.doc.data();
           return open(d).then(function (rec) { return { id: ch.doc.id, rec: rec, t: d.t || 0 }; }, function () { return null; });
         });
         Promise.all(jobs).then(function (list) {
-          var ids = [];
+          var ids = [], conf = [];
           list.forEach(function (x) {
             if (!x) return;
-            if (!x.rec) { if (T.mem[x.id] && !T.timers[x.id]) { delete T.mem[x.id]; ids.push(x.id); } return; }
+            if (!x.rec) { if (T.mem[x.id] && !T.timers[x.id] && !T.fly[x.id] && !T.bad[x.id]) { delete T.mem[x.id]; ids.push(x.id); } return; }
             var cur = T.mem[x.id];
-            if (T.timers[x.id] || (cur && (cur.updatedAt || 0) > (x.rec.updatedAt || 0))) return;    /* 本機有較新的未上傳修改 */
-            T.mem[x.id] = x.rec; ids.push(x.id);
+            if (!cur) { if (T.timers[x.id]) return; T.mem[x.id] = x.rec; ids.push(x.id); return; }       /* 本機剛刪除、還沒送出 */
+            var j = judge(x.rec, cur);
+            if (j === 'old') return;
+            if (j === 'new') T.mem[x.id] = x.rec; else conf.push({ id: x.id, copy: keepBoth(x.id, x.rec) });
+            ids.push(x.id);
           });
-          if (initial) res(); else if (ids.length && T.onRemote) T.onRemote(ids);
+          if (initial) res(); else if (ids.length && T.onRemote) T.onRemote(ids, conf);
         });
-      }, function () { if (first) { first = false; res(); } T.failed++; status(); });
+      }, function (e) { if (first) { first = false; rej(err('load-cases', e && e.message)); return; } T.broken = true; status(); });
     });
     return Promise.all([sp, cp]);
   }
   function schedule(id, fn) {
     clearTimeout(T.timers[id]);
-    T.timers[id] = setTimeout(function () { delete T.timers[id]; run(fn); }, 800);
+    T.timers[id] = setTimeout(function () { delete T.timers[id]; run(fn, id); }, 800);
     status();
   }
-  function run(fn) {
-    T.inflight++; status();
-    return fn().then(function () { T.inflight--; status(); return true; }, function () { T.inflight--; T.failed++; status(); return false; });
+  /* 送出一筆寫入；被雲端拒絕的記在 T.bad（id → 重送的函式），畫面據此說明「沒有存進雲端」，下次儲存時重送 */
+  function run(fn, id) {
+    T.inflight++; T.fly[id] = (T.fly[id] || 0) + 1; status();
+    function done(ok) { T.inflight--; if (!--T.fly[id]) delete T.fly[id]; if (ok) delete T.bad[id]; else T.bad[id] = fn; status(); return ok; }
+    return fn().then(function () { return done(true); }, function () { return done(false); });
   }
   function writeCase(id) {
     return function () {
@@ -198,14 +231,15 @@ var CLOUD = (function () {
   function writeSettings() { return seal(T.settings || {}).then(function (d) { d.t = Date.now(); d.v = 1; return setRef().set(d); }); }
   /* 立即送出所有排隊中的寫入；有網路時等雲端確認，離線時只等寫進本機快取 */
   function flush() {
+    var retry = Object.keys(T.bad).filter(function (id) { return !T.timers[id]; }).map(function (id) { return [T.bad[id], id]; });
     var jobs = Object.keys(T.timers).map(function (id) {
       clearTimeout(T.timers[id]); delete T.timers[id];
-      return run(id === '__settings' ? writeSettings : writeCase(id));
-    });
+      return run(id === '__settings' ? writeSettings : writeCase(id), id);
+    }).concat(retry.map(function (x) { return run(x[0], x[1]); }));
     return Promise.all(jobs);
   }
   function pending() { return Object.keys(T.timers).length + T.inflight; }
-  function status() { if (T.onStatus) T.onStatus({ online: T.online && navigator.onLine !== false, pending: pending() }); }
+  function status() { if (T.onStatus) T.onStatus({ online: T.online && navigator.onLine !== false, pending: pending(), failed: Object.keys(T.bad).length, broken: T.broken }); }
 
   /* app.js 使用的同步介面（與 localStorage 版 UI.store 相同）：K = { st, idx, rec } */
   function store(K) {
@@ -221,7 +255,7 @@ var CLOUD = (function () {
       set: function (k, v) {
         if (k === K.st) { T.settings = clone(v); schedule('__settings', writeSettings); return true; }
         if (k === K.idx) { idx = clone(v); return true; }
-        if (k.indexOf(K.rec) === 0) { var id = k.slice(K.rec.length); T.mem[id] = clone(v); schedule(id, writeCase(id)); return true; }
+        if (k.indexOf(K.rec) === 0) { var id = k.slice(K.rec.length); v._vv = bump(v._vv || (T.mem[id] || {})._vv); T.mem[id] = clone(v); schedule(id, writeCase(id)); return true; }
         return UI.store.set(k, v);
       },
       del: function (k) {
@@ -235,6 +269,7 @@ var CLOUD = (function () {
   function has(id) { return !!T.mem[id]; }
   function recOf(id) { return clone(T.mem[id]); }
 
-  return { available: available, connect: connect, restore: restore, logout: logout, load: load, store: store, flush: flush, ids: ids, has: has, recOf: recOf,
+  return { available: available, connect: connect, restore: restore, logout: logout, load: load, store: store, flush: flush, ids: ids, has: has, recOf: recOf, stale: stale,
+    persisted: function () { return T.persisted; }, cacheOnly: function () { return T.cacheOnly; },
     pending: pending, onStatus: function (fn) { T.onStatus = fn; status(); }, email: email, DOMAIN: DOMAIN, _T: T };
 })();

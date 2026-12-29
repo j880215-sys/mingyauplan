@@ -124,7 +124,7 @@ var APP = (function () {
     if (rec.kind === 'aa01') return reviewFromAA(rec, ids);
     var n = JSON.parse(JSON.stringify(rec));
     n.id = UI.uid(); n.kind = 'plan'; n.saved = false; n.createdAt = n.updatedAt = Date.now(); n.changes = [];
-    delete n.from; delete n.prevProblems;
+    delete n.from; delete n.prevProblems; delete n._vv; delete n.conflictOf;
     /* 保留前次內容供比對（不含手繪圖與已產出的文字，避免檔案過大） */
     var pf = JSON.parse(JSON.stringify(rec.f)); delete pf.genogram; delete pf.outGoal; delete pf.outPlan;
     n.prev = { date: rec.f.visitDate || '', f: pf };
@@ -190,23 +190,33 @@ var APP = (function () {
     delete rec.f.rvMode; delete rec.f.rvCond; delete rec.draftChange;      /* 複評摘要版、舊的異動草稿已整併到「計畫更新／異動」 */
     return rec;
   }
-  function metaOf(rec) { return { id: rec.id, kind: rec.kind || 'plan', name: nz(rec.f.name) || '（未填姓名）', caseNo: nz(rec.f.caseNo), caseId: nz(rec.f.caseId), date: rec.f.visitDate || '', updatedAt: rec.updatedAt }; }
+  function metaOf(rec) { return { id: rec.id, kind: rec.kind || 'plan', name: nz(rec.f.name) || '（未填姓名）', caseNo: nz(rec.f.caseNo), caseId: nz(rec.f.caseId), date: rec.f.visitDate || '', updatedAt: rec.updatedAt, both: rec.conflictOf || '' }; }
   function saveNow() {
     if (!S.rec) return;
     clearTimeout(S.timer); S.timer = null;
     if (unsaved()) { setSaveState('unsaved'); return; }
+    /* 編輯期間另一台裝置存了新的：這份另存一筆，不蓋掉對方 */
+    if (CLOUDON && CLOUD.stale(S.rec)) { S.rec.conflictOf = S.rec.id; S.rec.id += '-' + Date.now().toString(36); tellBoth(); }
     var ok = store.set(K.rec + S.rec.id, S.rec), m = metaOf(S.rec), i = -1;
     S.idx.forEach(function (x, j) { if (x.id === m.id) i = j; });
     if (i >= 0) S.idx[i] = m; else S.idx.unshift(m);
     store.set(K.idx, S.idx);
     setSaveState(ok ? 'saved' : 'fail');
   }
+  /* 離開、列印、存 PDF 前：有還沒存的修改才存。只看不改就不寫入，免得用舊畫面蓋掉別台剛存的內容 */
+  function saveIfEdited() { if (S.rec && S.timer) saveNow(); }
   function scheduleSave() { clearTimeout(S.timer); setSaveState('saving'); S.timer = setTimeout(saveNow, 600); }
   function setSaveState(s) {
     if (!E.save) return;
+    E.saveSt = s;
     if (unsaved()) { E.save.className = 'savestate warn'; E.save.textContent = '尚未儲存（按「儲存」才會存入' + (CLOUDON ? '雲端' : '') + '）'; return; }
+    if (CLOUDON && s === 'saved') {
+      E.save.className = 'savestate' + (SYNC.failed || SYNC.broken ? ' warn bad' : '');
+      E.save.textContent = SYNC.failed ? '沒有存進雲端，請按「儲存」再試' : SYNC.broken ? '同步中斷，請重新整理網頁' : !SYNC.online ? '離線中，連上網路後自動上傳' : SYNC.pending ? '上傳中…' : '已自動儲存到雲端';
+      return;
+    }
     E.save.className = 'savestate' + (s === 'fail' || !store.ok ? ' warn' : '');
-    E.save.textContent = !store.ok || s === 'fail' ? '此瀏覽器無法自動儲存，離開前請按「儲存」' : s === 'saving' ? '儲存中…' : CLOUDON ? '已自動儲存到雲端' : '已自動儲存在這台裝置';
+    E.save.textContent = !store.ok || s === 'fail' ? '此瀏覽器無法自動儲存，離開前請按「儲存」' : s === 'saving' ? '儲存中…' : '已自動儲存在這台裝置';
   }
   /* ---- 訪視評估表版面：存檔的 PDF、列印、舊版 html 共用 ---- */
   /* ---- 訪視評估表（存檔 html 與列印共用的版面）：A4 公文表格風格，樣式全部限定在 .vf 內 ---- */
@@ -375,7 +385,7 @@ var APP = (function () {
   }
   /* 「下載PDF」按鈕：有設定資料夾就自動分到年度／月份；否則下載（iPad 走分享選單） */
   function saveCase(rec) {
-    rec = rec || S.rec; if (rec === S.rec) saveNow();
+    rec = rec || S.rec; if (rec === S.rec) saveIfEdited();
     function failed(e) { UI.toast('PDF 產生失敗：' + ((e && e.message) || '請再試一次')); }
     /* 下載或分享：iPad／iPhone 的分享選單必須由使用者再點一次才能打開，所以產生完先跳出「分享」按鈕 */
     function fallback(msg) {
@@ -407,7 +417,7 @@ var APP = (function () {
     if (!rec || !rec.f) { UI.toast('這個檔案不是本程式存出的檔案'); return; }
     rec = normalize(rec);
     var dup = S.idx.some(function (x) { return x.id === rec.id; });
-    function go() { rec.saved = true; openRec(rec); saveNow(); UI.toast('已匯入個案'); }
+    function go() { rec.saved = true; delete rec._vv; delete rec.conflictOf; openRec(rec); saveNow(); UI.toast('已匯入個案'); }
     if (dup) UI.dialog('清單裡已有這位個案的這次紀錄', h('p', { style: 'margin:0', text: '要用檔案內容覆蓋清單裡的紀錄，還是另存成一筆新的？' }),
       [{ label: '另存一筆', on: function () { rec.id = UI.uid(); go(); } }, { label: '覆蓋', pri: true, on: go }]);
     else go();
@@ -547,6 +557,7 @@ var APP = (function () {
     window.scrollTo(0, 0);
     function drawList() {
       clear(list);
+      if (!S.idx.length && CLOUDON && CLOUD.cacheOnly()) { list.appendChild(h('div', { class: 'emptynote', text: '目前離線，個案還沒從雲端載入。連上網路後請重新整理網頁。' })); return; }
       if (!S.idx.length) { list.appendChild(h('div', { class: 'emptynote', text: '還沒有個案。按上方兩個按鈕開始，或用「匯入存檔」打開之前存的檔案。' })); return; }
       var kw = nz(S.caseQ).toLowerCase(), groups = {}, order = [];
       /* 依姓名分組；同姓名但案號（或個案編號）不同的分開；沒填號碼的舊紀錄併入同姓名唯一有號碼的那一組 */
@@ -605,7 +616,7 @@ var APP = (function () {
     function recRow(m) {
       var d = new Date(m.updatedAt || 0), upd = m.kind === 'update', aa = m.kind === 'aa01';
       return h('div', { class: 'crow' }, [
-        h('div', null, [h('div', { class: 'rtitle' }, [h('span', { class: 'kindtag' + (upd ? ' upd' : aa ? ' aa' : ''), text: kindName(m) }), h('b', { text: NAR.rocLong(m.date) || '未填日期' })]),
+        h('div', null, [h('div', { class: 'rtitle' }, [h('span', { class: 'kindtag' + (upd ? ' upd' : aa ? ' aa' : ''), text: kindName(m) }), h('b', { text: NAR.rocLong(m.date) || '未填日期' }), m.both && CLOUD.has(m.both) ? h('span', { class: 'kindtag upd', text: '兩台裝置都改過，請比對' }) : null]),
           h('div', { class: 'cmeta', text: '最後修改 ' + d.toLocaleString('zh-TW', { hour12: false }) })]),
         h('div', { class: 'cacts' }, [
           h('button', { type: 'button', class: 'btn pri sm', text: '開啟', onclick: function () { var r = store.get(K.rec + m.id); if (r) openRec(normalize(r)); else UI.toast('找不到這筆資料'); } }),
@@ -621,10 +632,10 @@ var APP = (function () {
   /* 登出：先存好目前編輯的內容；個案留在這台裝置，同一帳號再登入就看得到 */
   function askLogout() {
     if (S.rec && unsaved() && S.dirty) { leaveCheck(askLogout); return; }
-    if (S.rec) saveNow();
+    saveIfEdited();
     if (CLOUDON) {
-      UI.confirmBox('登出', '要登出「' + S.sess.name + '」嗎？個案已加密同步到雲端，下次在任何裝置用同一個帳號登入就會看到。' + (CLOUD.pending() ? '（目前有修改尚未上傳，連上網路後會自動完成）' : ''), '登出', function () {
-        AUTH.logout();
+      UI.confirmBox('登出', '要登出「' + S.sess.name + '」嗎？個案已加密同步到雲端，下次在任何裝置用同一個帳號登入就會看到。' + (SYNC.failed ? '\n\n注意：有 ' + SYNC.failed + ' 項修改沒有存進雲端，登出後會不見。建議先取消，按「儲存」再試一次。' : CLOUD.pending() ? '（目前有修改尚未上傳，連上網路後會自動完成）' : ''), '登出', function () {
+        AUTH.logout(); S.leaving = true;
         Promise.race([CLOUD.logout(), new Promise(function (r) { setTimeout(r, 4000); })]).then(function () { location.reload(); });
       });
       return;
@@ -649,10 +660,17 @@ var APP = (function () {
     if (!S.rec) return;
     var first = unsaved();
     S.rec.saved = true; S.rec.updatedAt = Date.now(); saveNow();
-    if (CLOUDON) CLOUD.flush();
     S.dirty = false;
-    UI.toast(first ? '已儲存' + (CLOUDON ? '到雲端' : '') + '，之後的修改會自動儲存' : '已儲存' + (CLOUDON ? '到雲端' : ''));
+    if (CLOUDON) reportSave(first ? '，之後的修改會自動儲存' : ''); else UI.toast('已儲存' + (first ? '，之後的修改會自動儲存' : ''));
     if (E.saveBtn) E.saveBtn.classList.toggle('pulse', false);
+  }
+  /* 等雲端回覆後才說「已儲存到雲端」；離線、較慢、被拒絕都照實說明 */
+  function reportSave(more) {
+    var job = CLOUD.flush();
+    if (!SYNC.online) { UI.toast(CLOUD.persisted() ? '目前離線，已先存在這台裝置，連上網路後會自動上傳' : '目前離線，連上網路後才會上傳，之前請不要關閉網頁'); return; }
+    Promise.race([job, new Promise(function (r) { setTimeout(r, 6000); })]).then(function (res) {
+      UI.toast(!res ? '網路較慢，還在上傳，請先不要關閉網頁' : res.every(Boolean) ? '已儲存到雲端' + more : '沒有存進雲端，請再按一次「儲存」；還是不行請先按「下載PDF」備份');
+    });
   }
   /* 離開編輯畫面前：新個案尚未儲存就提醒 */
   function leaveCheck(go) {
@@ -663,7 +681,7 @@ var APP = (function () {
   function topBar(app) {
     E.info = h('div', { class: 'caseinfo' });
     E.save = h('div', { class: 'savestate' });
-    function goHome() { leaveCheck(function () { if (S.rec) saveNow(); S.idx = CLOUDON ? buildIdx() : (store.get(K.idx) || S.idx); renderHome(); }); }
+    function goHome() { leaveCheck(function () { saveIfEdited(); S.idx = CLOUDON ? buildIdx() : (store.get(K.idx) || S.idx); renderHome(); }); }
     app.appendChild(h('header', { class: 'top' }, [
       h('div', { class: 'brand home', role: 'button', tabindex: '0', title: '返回首頁', onclick: goHome, onkeydown: function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goHome(); } } },
         [h('span', { class: 'mark', 'aria-hidden': 'true' }), h('span', { class: 'bt' }, [h('b', { text: '照顧計畫產生器' }), h('small', { text: ORG })])]), E.info, E.save,
@@ -1420,7 +1438,7 @@ var APP = (function () {
     return p;
   }
   function printForm() {
-    saveNow();
+    saveIfEdited();
     var p = clear(document.getElementById('print')), dom = buildFormDom(S.rec), vf = h('div', { class: 'vf' });
     p.appendChild(h('style', { text: FORM_CSS }));
     while (dom.firstChild) vf.appendChild(dom.firstChild);
@@ -1494,6 +1512,7 @@ var APP = (function () {
       '個案會自動加密同步到雲端（Firebase 台灣機房），換手機、平板、電腦用同一個帳號登入都看得到；首頁帳號旁會顯示「已同步到雲端」或「離線中」。']);
     sec('雲端與離線', ['資料在裝置上加密後才上傳，只有用自己的帳號密碼才能解開，其他同仁與雲端業者都看不到內容。',
       '沒有網路時照常填寫，修改會先加密存在裝置上，連上網路後自動上傳。第一次在新裝置登入需要網路。',
+      '兩台裝置都改過同一筆紀錄時（例如平板離線填寫、辦公室電腦同時修改），兩份都會保留，清單上會標示「兩台裝置都改過，請比對」，比對後刪除不要的那一筆即可。',
       '與他人共用裝置時，用完請按「登出」：登出會刪除這台裝置上的解密金鑰。',
       '登入密碼若由管理者更換，第一次用新密碼登入時會要求輸入一次舊密碼，以解開原本的資料。']);
     sec('在 iPad 上使用', ['iPad 的 Safari 無法直接開啟「檔案」App 裡的 HTML 檔，開啟方式請見資料夾內的使用說明。']);
@@ -1518,14 +1537,44 @@ var APP = (function () {
     app.appendChild(h('div', { class: 'loadwrap' }, [h('span', { class: 'loadspin', 'aria-hidden': 'true' }), h('p', { text: t })]));
   }
   /* 同步狀態：已同步／同步中／離線 */
-  var SYNC = { online: true, pending: 0 };
-  function syncText() { return !SYNC.online ? (SYNC.pending ? '離線中，' + SYNC.pending + ' 項修改待上傳' : '離線中，連線後自動同步') : SYNC.pending ? '同步中…' : '已同步到雲端'; }
-  function syncBadge() { return h('span', { class: 'syncbadge' + (!SYNC.online ? ' off' : SYNC.pending ? ' busy' : ''), text: syncText() }); }
-  function paintSync() { Array.prototype.forEach.call(document.querySelectorAll('.syncbadge'), function (b) { b.textContent = syncText(); b.className = 'syncbadge' + (!SYNC.online ? ' off' : SYNC.pending ? ' busy' : ''); }); }
-  /* 其他裝置更新了個案：首頁直接重畫；正在編輯的那一筆不覆蓋 */
-  function onRemote(ids) {
+  var SYNC = { online: true, pending: 0, failed: 0, broken: false };
+  function syncText() { return SYNC.failed ? SYNC.failed + ' 項修改沒有存進雲端' : SYNC.broken ? '同步中斷，請重新整理網頁' : !SYNC.online ? (SYNC.pending ? '離線中，' + SYNC.pending + ' 項修改待上傳' : '離線中，連線後自動同步') : SYNC.pending ? '同步中…' : '已同步到雲端'; }
+  function syncBadge() { return h('span', { class: 'syncbadge' + (!SYNC.online || SYNC.failed || SYNC.broken ? ' off' : SYNC.pending ? ' busy' : ''), text: syncText() }); }
+  function paintSync() { Array.prototype.forEach.call(document.querySelectorAll('.syncbadge'), function (b) { b.textContent = syncText(); b.className = 'syncbadge' + (!SYNC.online || SYNC.failed || SYNC.broken ? ' off' : SYNC.pending ? ' busy' : ''); }); if (S.rec && E.saveSt === 'saved') setSaveState('saved'); }
+  /* 其他裝置更新了個案：首頁直接重畫；正開著的那一筆沒有修改就換成最新內容，有修改就兩份都留 */
+  function onRemote(ids, conf) {
     S.idx = buildIdx();
-    if (!S.rec) renderHome();
+    var r = S.rec, c = r && conf.filter(function (x) { return x.id === r.id; })[0];
+    if (!r) renderHome();
+    else if (c) { if (c.copy) { r.id = c.copy; r.conflictOf = c.id; } r._vv = CLOUD.recOf(r.id)._vv; }
+    else if (!unsaved(r) && ids.indexOf(r.id) >= 0) refreshOpen(r);
+    if (conf.some(function (x) { return x.copy; })) tellBoth();
+  }
+  function refreshOpen(r) {
+    if (!CLOUD.has(r.id)) {
+      r.saved = false; S.dirty = !!S.timer; setSaveState('unsaved');
+      UI.dialog('這筆紀錄已在另一台裝置刪除', h('p', { style: 'margin:0', text: '不需要的話，直接返回首頁即可。要留下來，請按右上角「儲存」重新存入雲端。' }), [{ label: '知道了', pri: true }]);
+      return;
+    }
+    if (S.timer || document.querySelector('.overlay')) return;          /* 正在修改或選取視窗開著：存檔時 saveNow 會發現並另存一筆 */
+    var y = window.scrollY;
+    S.rec = normalize(CLOUD.recOf(r.id)); S.dirty = false; rerender(); refreshTop(); window.scrollTo(0, y);
+    UI.toast('已換成另一台裝置剛存的內容');
+  }
+  function tellBoth() {
+    if (document.querySelector('.bothnote')) return;
+    UI.dialog('兩台裝置都改過這筆紀錄', h('p', { class: 'bothnote', style: 'margin:0', text: '另一台裝置也改了這筆紀錄。為了不蓋掉任何一邊，兩份都留下來了：清單上會看到兩筆，其中一筆標示「兩台裝置都改過，請比對」。比對後請刪除不要的那一筆。' }), [{ label: '知道了', pri: true }]);
+  }
+  /* 雲端讀取失敗：停在這裡，不寫入任何東西 */
+  function loadFail(e) {
+    var app = clear(document.getElementById('app'));
+    app.appendChild(h('div', { class: 'loadwrap loadfail', role: 'alert' }, [
+      h('p', { style: 'font-weight:600', text: '雲端的' + (e && e.code === 'load-settings' ? '設定' : '個案') + '讀取失敗' }),
+      h('p', { class: 'help', text: '為了不蓋掉原本的資料，先停在這裡；雲端上的個案和設定都沒有更動。請確認網路後按「重新載入」，一直失敗請聯絡管理者。' }),
+      h('div', { class: 'inline' }, [
+        h('button', { type: 'button', class: 'btn pri', text: '重新載入', onclick: function () { location.reload(); } }),
+        h('button', { type: 'button', class: 'btn', text: '登出', onclick: function () { AUTH.logout(); Promise.race([CLOUD.logout(), new Promise(function (r) { setTimeout(r, 4000); })]).then(function () { location.reload(); }); } })])
+    ]));
   }
   function startCloud(sess) {
     loading('正在從雲端載入個案…');
@@ -1549,7 +1598,7 @@ var APP = (function () {
         if (res.every(Boolean)) { localIds.forEach(function (id) { local.del(K.rec + id); }); local.del(K.idx); local.del(K.st); }
       });
       if (up || mig.cases) UI.toast('這台裝置原有的 ' + Math.max(up, mig.cases) + ' 筆個案，已加密同步到 ' + sess.name + ' 的雲端帳號');
-    });
+    }, loadFail);
   }
   function start(sess) {
     S.sess = sess; useAccount(sess.u);
@@ -1563,7 +1612,7 @@ var APP = (function () {
   function commonStart() {
     var dl = h('datalist', { id: 'dl-relations' }); DATA.relations.forEach(function (r) { dl.appendChild(h('option', { value: r })); }); document.body.appendChild(dl);
     window.addEventListener('beforeunload', function (e) {
-      if (S.rec && unsaved() && S.dirty) { e.preventDefault(); e.returnValue = ''; return ''; }
+      if (!S.leaving && ((S.rec && unsaved() && S.dirty) || (CLOUDON && (SYNC.failed || (SYNC.pending && !SYNC.online && !CLOUD.persisted()))))) { e.preventDefault(); e.returnValue = ''; return ''; }
       if (S.rec && S.timer) saveNow(); if (CLOUDON) CLOUD.flush();
     });
     window.addEventListener('pagehide', function () { if (S.rec && S.timer) saveNow(); if (CLOUDON) CLOUD.flush(); });
@@ -1573,5 +1622,7 @@ var APP = (function () {
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) { try { navigator.serviceWorker.register('sw.js').catch(function () { }); } catch (e) { } }
     renderHome();
   }
-  return { init: init, _writeToFolder: writeToFolder, _caseFiles: caseFiles, _caseNames: caseNames, _import: importRec, _jump: jumpTo, _S: S, _open: openRec, _new: newRecord, _show: function (id) { showSection(id); }, _norm: normalize, _formHtml: formHtml, _pdfDoms: function (r) { return { form: buildFormDom(r).innerText || buildFormDom(r).textContent, plan: isAA(r) ? '' : buildPlanDom(r).textContent }; } };
+  return { init: init, _writeToFolder: writeToFolder, _caseFiles: caseFiles, _caseNames: caseNames, _import: importRec, _jump: jumpTo, _S: S,
+    /* 測試用：直接開啟一筆紀錄；還不在清單裡的先存入，等同已按過「儲存」 */
+    _open: function (rec) { openRec(rec); if (!unsaved() && !store.get(K.rec + rec.id)) saveNow(); }, _new: newRecord, _show: function (id) { showSection(id); }, _norm: normalize, _formHtml: formHtml, _pdfDoms: function (r) { return { form: buildFormDom(r).innerText || buildFormDom(r).textContent, plan: isAA(r) ? '' : buildPlanDom(r).textContent }; } };
 })();

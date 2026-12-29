@@ -395,7 +395,7 @@ textarea.inp.outbox { width: 100%; min-height: 460px; font-size: 15.5px; line-he
   .rail a { margin: 0; flex: none; padding: 6px 11px; min-height: 36px; border-radius: 999px; }
   .top { flex-wrap: wrap; padding: 8px 12px; gap: 8px; }
   .brand .bt small { display: none; }
-  .savestate { display: none; }
+  .savestate:not(.bad) { display: none; }         /* 手機只在沒存進雲端時顯示 */
   .outgrid { grid-template-columns: minmax(0, 1fr); }
   .watermark { background-size: 92vw auto; }
   .homehead { flex-direction: column; align-items: stretch; }
@@ -613,6 +613,8 @@ body.loginmode { background: #1c3a40; }
 /* ---------- 個案管理（全單位個案主檔） ---------- */
 .modbody .row { margin: 0 0 14px; }
 .loadwrap.small { min-height: 160px; }
+.loadfail { padding: 0 24px; text-align: center; }
+.loadfail .help { max-width: 34em; margin: 0; }
 .cmhead { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; margin-bottom: 12px; }
 .cmhead h2 { margin: 0 0 4px; font-size: 22px; font-weight: 400; letter-spacing: .12em; }
 .cmhint { margin: 0; color: var(--label2); font-size: 14px; max-width: 44em; }
