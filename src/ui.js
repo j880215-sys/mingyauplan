@@ -342,12 +342,44 @@ var UI = (function () {
   }
   function bmiInput(def, obj, ctx) {
     var out = h('b', { text: '—' }), cat = h('span', { class: 'help' });
-    function sync() { var b = NAR.bmiOf(obj); out.textContent = b || '—'; cat.textContent = b ? '（' + NAR.bmiCat(b) + '）' : ''; }
+    function sync() { var b = NAR.bmiOf(obj), eb = NAR.wtEstBy(obj); out.textContent = b || '—'; cat.textContent = (b ? '（' + NAR.bmiCat(b) + '）' : '') + (eb ? '體重以' + eb + '推估' : ''); }
     var c2 = { changed: function () { sync(); ctx.changed(); }, conds: ctx.conds };
-    var el = h('div', { class: 'inline' }, [h('span', { text: '身高' }), textInput({ id: 'height', type: 'number', w: '5.5em', aria: '身高' }, obj, c2), h('span', { text: 'cm ／ 體重' }),
+    var el = h('div', { class: 'inline' });
+    function draw() { clear(el); [h('span', { text: '身高' }), textInput({ id: 'height', type: 'number', w: '5.5em', aria: '身高' }, obj, c2), h('span', { text: 'cm ／ 體重' }),
       textInput({ id: 'weight', type: 'number', w: '5.5em', aria: '體重' }, obj, c2), h('span', { text: 'kg ／ BMI' }), out, cat,
-      multiInput({ id: 'wtUnknown', options: ['未測量'], compact: 1, label: '體重未測量' }, obj, c2)]);
-    sync(); return el;
+      multiInput({ id: 'wtUnknown', options: ['未測量'], compact: 1, label: '體重未測量' }, obj, c2),
+      h('button', { type: 'button', class: 'btn sm', text: '臀圍換算', title: '無法量體重時，用臀圍推估', onclick: function () { hipDialog(obj, function () { draw(); ctx.changed(); }); } })
+    ].forEach(function (x) { el.appendChild(x); }); sync(); }
+    draw(); return el;
+  }
+  /* 臀圍換算體重：填臀圍（上臂圍選填）→ 帶入體重欄，並記下是推估值。公式見 NAR.estWeight */
+  function hipDialog(obj, done) {
+    var t = { gender: nz(obj.gender), hipCm: nz(obj.hipCm), macCm: nz(obj.macCm) }, res = h('p', { class: 'hipres', role: 'status' }), c = { changed: calc };
+    /* 回傳 { w: 推估體重 } 或 { msg: 還不能換算的原因 } */
+    function check() {
+      var hip = parseFloat(t.hipCm), mac = parseFloat(t.macCm);
+      if (!t.gender) return { msg: '請先選性別，男女公式不同。' };
+      if (!nz(t.hipCm)) return { msg: '請填臀圍。' };
+      if (!(hip >= 60 && hip <= 160)) return { msg: '臀圍請填 60～160 公分，請確認數字。' };
+      if (nz(t.macCm) && !(mac >= 10 && mac <= 60)) return { msg: '上臂圍請填 10～60 公分，請確認數字；沒有量就留空。' };
+      return { w: NAR.estWeight(t.gender, hip, mac) };
+    }
+    function calc() { var r = check(); res.textContent = r.w ? '推估體重：約 ' + r.w + ' 公斤' : r.msg; res.classList.toggle('on', !!r.w); }
+    function row(label, el, hint) { return h('div', { class: 'hiprow' }, [h('b', { text: label }), el, hint ? h('span', { class: 'help', text: hint }) : null]); }
+    dialog('用臀圍換算體重', h('div', null, [
+      h('p', { class: 'cmhint', text: '給臥床或無法站立、量不到體重的個案使用。結果是推估值，計畫文字會註明「推估」；能實際量體重時，請以實測為準。' }),
+      row('性別', singleInput({ id: 'gender', label: '換算用性別', options: ['男', '女'] }, t, c)),
+      row('臀圍', textInput({ id: 'hipCm', type: 'number', w: '6em', aria: '臀圍', suffix: '公分' }, t, c), '用皮尺量臀部最寬的地方，不要包含尿布'),
+      row('上臂圍', textInput({ id: 'macCm', type: 'number', w: '6em', aria: '上臂圍', suffix: '公分' }, t, c), '選填，有量會比較準。手肘彎 90 度，量肩膀到手肘的中間'),
+      res,
+      h('p', { class: 'help', text: '公式出處：〈長期照護個案體重之推估〉，慈濟醫學雜誌，2000 年（台灣護理之家住民 152 人）' })
+    ]), [{ label: '取消' }, { label: '帶入體重', pri: true, on: function () {
+      var r = check(); if (!r.w) { calc(); toast(r.msg); return false; }
+      if (!nz(obj.gender)) obj.gender = t.gender;
+      obj.hipCm = nz(t.hipCm); obj.macCm = nz(t.macCm); obj.weight = obj.wtEst = r.w; obj.wtUnknown = [];
+      done();
+    } }]);
+    calc();
   }
   function sketchInput(def, obj, ctx) {
     var W = 720, H = 380, cv = h('canvas', { class: 'sketch', width: W, height: H, 'aria-label': def.label }), g = cv.getContext('2d'), drawing = false, last = null, undo = [];

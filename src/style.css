@@ -130,6 +130,10 @@ textarea.inp { resize: vertical; line-height: 1.75; min-height: 72px; }
 .inwrap { display: flex; align-items: center; gap: 6px; }
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .inline > span { color: var(--label2); }
+.hiprow { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); align-items: center; gap: 4px 10px; margin: 14px 0; }
+.hiprow .help { grid-column: 2; }
+.hipres { margin: 18px 0 10px; padding: 12px 16px; border-radius: 12px; background: var(--fill2); color: var(--label2); }
+.hipres.on { color: var(--label); font-size: 18px; }
 select.inp { width: auto; padding-right: 30px; max-width: 100%; }
 .help { font-size: 13px; color: var(--label3); }
 .affix.or { margin: 0 4px 0 8px; color: var(--label3); }

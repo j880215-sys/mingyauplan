@@ -1328,7 +1328,7 @@ var APP = (function () {
         return { k: '肌力（0–5分）', blk: fig };
       case 'bmi':
         var b = NAR.bmiOf(obj);
-        return { k: '身高體重', v: [document.createTextNode('身高 '), valEl(obj.height), document.createTextNode(' cm　體重 '), valEl(obj.weight), document.createTextNode(' kg　BMI '),
+        return { k: '身高體重', v: [document.createTextNode('身高 '), valEl(obj.height), document.createTextNode(' cm　體重 '), valEl(obj.weight), document.createTextNode(' kg' + (NAR.wtEstBy(obj) ? '（推估：臀圍 ' + nz(obj.hipCm) + ' cm' + (nz(obj.macCm) ? '、上臂圍 ' + nz(obj.macCm) + ' cm' : '') + '）' : '') + '　BMI '),
           b ? valEl(b + '（' + NAR.bmiCat(b) + '）') : blankEl(), arr(obj.wtUnknown).length ? document.createTextNode('（未測量）') : null].filter(Boolean) };
       case 'date': return { k: k, v: [NAR.rocLong(obj[def.id]) ? valEl(NAR.rocLong(obj[def.id])) : blankEl('＿＿年＿＿月＿＿日')] };
       case 'byear': return { k: nz(obj.birthYear) ? k : '年齡', v: [byText(obj) ? valEl(byText(obj)) : blankEl()] };

@@ -341,6 +341,17 @@ var NAR = (function () {
     if (!(h > 0) || !(w > 0)) return '';
     return (w / Math.pow(h / 100, 2)).toFixed(2);
   }
+  /* 臥床或無法站立、量不到體重時，用臀圍（可再加上臂中圍，較準）推估體重（公斤，一位小數）。
+     公式：溫敏杰等，〈長期照護個案體重之推估〉，慈濟醫學雜誌 2000;12(4):259-265（台灣五所護理之家 152 位住民） */
+  function estWeight(sex, hip, mac) {
+    hip = parseFloat(hip); mac = parseFloat(mac);
+    if (!(hip > 0) || (sex !== '男' && sex !== '女')) return '';
+    var w = sex === '男' ? (mac > 0 ? -33.420 + 0.793 * hip + 0.791 * mac : -33.813 + 1.032 * hip)
+      : (mac > 0 ? -37.187 + 0.745 * hip + 0.831 * mac : -42.673 + 1.059 * hip);
+    return w > 0 ? String(Math.round(w * 10) / 10) : '';
+  }
+  /* 目前的體重是不是推估值：帶入後又自己改了體重，就當作實際測量。回傳「臀圍」「臀圍及上臂圍」或空字串 */
+  function wtEstBy(f) { return nz(f.wtEst) && nz(f.wtEst) === nz(f.weight) ? (nz(f.macCm) ? '臀圍及上臂圍' : '臀圍') : ''; }
   function bmiCat(b) { b = parseFloat(b); if (!(b > 0)) return ''; return b < 18.5 ? '過輕' : (b < 24 ? '正常' : '過重'); }
   function physP5(f) {
     var parts = [], mb = arr(f.mealBy), src = [];
@@ -369,10 +380,10 @@ var NAR = (function () {
     if (f.appetite === '良好') parts.push('食慾良好');
     if (f.appetite === '普通') parts.push('食慾普通');
     if (f.appetite === '較差') parts.push('近期食慾較差');
-    var b = bmiOf(f);
+    var b = bmiOf(f), eb = wtEstBy(f), wt = '體重' + (eb ? '約' : '') + nz(f.weight) + '公斤' + (eb ? '（以' + eb + '推估）' : '');
     if (has(f, 'wtUnknown', '未測量')) parts.push('體重未測量');
-    else if (b) parts.push('身高' + nz(f.height) + '公分、體重' + nz(f.weight) + '公斤，BMI' + b);
-    else if (nz(f.weight)) parts.push('體重' + nz(f.weight) + '公斤');
+    else if (b) parts.push('身高' + nz(f.height) + '公分、' + wt + '，BMI' + b);
+    else if (nz(f.weight)) parts.push(wt);
     if (f.wtChange === '穩定') parts.push('近期體重穩定');
     if (f.wtChange === '增加' || f.wtChange === '減少') parts.push('近' + (nz(f.wtMonths) || '○') + '個月體重' + f.wtChange + (nz(f.wtKg) || '○') + '公斤');
     if (f.nutrition) parts.push('營養狀況' + f.nutrition);
@@ -1302,7 +1313,7 @@ var NAR = (function () {
     problems: problems, problemDefault: problemDefault, suggestProblems: suggestProblems, suggestCause: suggestCause,
     goals: goals, goalsAuto: goalsAuto, goalText: goalText, plan: plan, careLineText: careLineText, proLineText: proLineText,
     aidLineText: aidLineText, yearLineText: yearLineText, unitsAuto: unitsAuto, unitsOf: unitsOf, freqText: freqText,
-    summary: summary, checks: checks, bmiOf: bmiOf, bmiCat: bmiCat, participants: participants,
+    summary: summary, checks: checks, bmiOf: bmiOf, bmiCat: bmiCat, estWeight: estWeight, wtEstBy: wtEstBy, participants: participants,
     defaultDiscuss: defaultDiscuss, quotaFill: quotaFill, isReview: isReview, planDiff: planDiff, MUSCLE: MUSCLE, MUSCLE_OLD: MUSCLE_OLD, SLOTS: SLOTS, gridDays: gridDays,
     aaStatus: aaStatus, aaCarer: aaCarer, aaSvc: aaSvc, aaProblems: aaProblems, aaGoalLines: aaGoalLines, aaGoalText: aaGoalText, aaPlan: aaPlan, aaNote: aaNote, aaChecks: aaChecks,
     aaRespiteNote: aaRespiteNote, planSvcBody: planSvcBody, planSvcGen: planSvcGen, aaUsesPlanText: aaUsesPlanText, aaUseFromPlan: aaUseFromPlan, AA_EVAL: AA_EVAL, AA_SEP: AA_SEP,
