@@ -31,6 +31,8 @@ var NAR = (function () {
     return a;
   }
   function has(f, id, v) { return arr(f[id]).indexOf(v) >= 0; }
+  /* 只取「其他」欄填的文字 */
+  function others(f, id) { return has(f, id, '__other') ? splitList(f[id + '__other']) : []; }
 
   /* ---------- 日期（民國） ---------- */
   function roc(dateStr) {
@@ -217,6 +219,7 @@ var NAR = (function () {
     var parts = [], l = arr(f.limbs);
     if (l.indexOf('四肢正常') >= 0) parts.push('四肢活動度良好');
     if (l.indexOf('偏癱') >= 0) { var sd = arr(f.hemiSide); parts.push((sd.length === 2 ? '雙' : (sd[0] || '')) + '側偏癱'); }
+    if (l.indexOf('乏力') >= 0) parts.push('四肢乏力');
     if (l.indexOf('肌力退化') >= 0) {
       var wp = arr(f.weakPart);
       parts.push(wp.length === 1 ? wp[0] + '較無力' : '四肢肌力退化');
@@ -290,16 +293,16 @@ var NAR = (function () {
     /* 排泄 */
     var u = arr(f.urine), st = arr(f.stool);
     var incont = u.indexOf('失禁') >= 0 || u.indexOf('偶有滲尿或不及如廁') >= 0;
-    var plain = u.indexOf('尿布') < 0 && u.indexOf('尿管') < 0 && !incont && st.indexOf('便秘') < 0 && st.indexOf('腹瀉') < 0;
+    var plain = u.indexOf('__other') < 0 && u.indexOf('尿布') < 0 && u.indexOf('尿管') < 0 && !incont && st.indexOf('便秘') < 0 && st.indexOf('腹瀉') < 0;
     var tl = arr(f.toilet), selfT = tl.indexOf('可自行至廁所') >= 0;
     if (selfT && plain && (u.length || st.length)) parts.push('大小便可自行至廁所如廁，暫無大小便失禁或不及如廁情形');
     else {
       if (selfT) parts.push('可自行至廁所如廁');
       if (tl.indexOf('需他人協助如廁') >= 0) parts.push('如廁需他人協助');
       if (tl.indexOf('使用便盆椅') >= 0) parts.push('平時使用便盆椅如廁');
-      if (tl.indexOf('臥床使用尿布') >= 0) parts.push('臥床使用尿布');
+      if (tl.indexOf('使用尿布') >= 0) parts.push('使用尿布');
       if (u.indexOf('自理') >= 0 && !selfT) parts.push('解尿可自理');
-      if (u.indexOf('尿布') >= 0 && tl.indexOf('臥床使用尿布') < 0) parts.push('目前使用尿布');
+      if (u.indexOf('尿布') >= 0 && tl.indexOf('使用尿布') < 0) parts.push('目前使用尿布');
       if (has(f, 'diaperHelp', '需清潔更換')) parts.push('尿布需他人協助清潔更換');
       if (u.indexOf('尿管') >= 0) parts.push('目前留置尿管');
       if (u.indexOf('頻尿') >= 0) parts.push('有頻尿情形');
@@ -311,6 +314,7 @@ var NAR = (function () {
     }
     if (u.indexOf('頻尿') >= 0 && parts.indexOf('有頻尿情形') < 0) parts.push('有頻尿情形');
     if (tl.indexOf('預防性穿尿片') >= 0) parts.push('平時預防性穿著尿片');
+    parts = parts.concat(others(f, 'toilet'), others(f, 'urine'));
     if (nz(f.urineNote)) parts.push(f.urineNote);
     if (nz(f.stoolNote)) parts.push(f.stoolNote);
     var sk = arr(f.skin);
@@ -357,7 +361,7 @@ var NAR = (function () {
     if (nz(f.mealsDay)) meal.push('一天' + nz(f.mealsDay) + '餐');
     if (nz(f.portion)) meal.push('每餐約' + nz(f.portion) + '碗分量');
     if (meal.length) parts.push(meal.join('，'));
-    var tx = arr(f.texture).map(function (x) { return { '一般': '一般飲食', '軟質': '軟食', '細碎': '細碎飲食', '流質': '流質飲食' }[x] || x; });
+    var tx = vals(f, 'texture').map(function (x) { return { '一般': '一般飲食', '軟質': '軟食', '細碎': '細碎飲食', '流質': '流質飲食' }[x] || x; });
     if (tx.length) parts.push('食物質地以' + joinAnd(tx) + '為主');
     if (f.choke === '無') parts.push('無嗆咳情形');
     if (f.choke === '偶爾') parts.push((arr(f.chokeWhen).length ? arr(f.chokeWhen).join('或') + '時' : '') + '偶有嗆咳情形');
@@ -534,6 +538,7 @@ var NAR = (function () {
     var eq = ['有扶手', '有防滑墊'].filter(function (x) { return be.indexOf(x) >= 0; }).map(function (x) { return x.slice(1); });
     if (eq.length) bp.push('設有' + joinAnd(eq));
     if (be.indexOf('無扶手/地面濕滑易跌') >= 0) bp.push('無扶手且地面濕滑易跌');
+    bp = bp.concat(others(f, 'bathEnv'));
     if (bp.length) parts.push('衛浴' + bp.join('，'));
     var ah = vals(f, 'aidsHave');
     if (ah.length) parts.push('現家中備有' + joinAnd(ah));
@@ -783,6 +788,7 @@ var NAR = (function () {
     if (f.cognition === '失智' || has(f, 'dx', '失智症')) return '失智症影響';
     if (has(f, 'limbs', '肌力退化')) { var wp = arr(f.weakPart); return wp.length === 1 ? wp[0] + '無力' : '四肢無力'; }
     if (has(f, 'limbs', '偏癱')) return '肢體偏癱';
+    if (has(f, 'limbs', '乏力')) return '四肢乏力';
     if (f.gait === '輪椅代步' || f.gait === '不穩需攙扶') return '下肢無力';
     return '';
   }
@@ -832,7 +838,7 @@ var NAR = (function () {
     if (f.groom === '需部份協助' || f.groom === '需完全協助') s[3] = 1;
     if (f.dress === '需部份協助' || f.dress === '完全需他人協助') s[4] = 1;
     if (has(f, 'urine', '失禁') || has(f, 'urine', '偶有滲尿或不及如廁') || has(f, 'urine', '尿布')) s[5] = 1;
-    if (has(f, 'toilet', '需他人協助如廁') || has(f, 'toilet', '使用便盆椅') || has(f, 'toilet', '臥床使用尿布')) s[6] = 1;
+    if (has(f, 'toilet', '需他人協助如廁') || has(f, 'toilet', '使用便盆椅') || has(f, 'toilet', '使用尿布')) s[6] = 1;
     if (f.transfer === '需人協助' || f.transfer === '需人推輪椅' || f.rise === '需協助') s[7] = 1;
     if (f.gait === '不穩需攙扶' || f.gait === '輪椅代步' || f.gait === '臥床') s[8] = 1;
     if (f.stairs === '需攙扶' || f.stairs === '無法上下樓') s[9] = 1;

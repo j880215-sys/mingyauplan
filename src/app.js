@@ -165,8 +165,19 @@ var APP = (function () {
     /* 身分別改為單選「第一類～第三類」：舊資料 ['三類','身障'] → '第三類'（身障另見身心障礙證明欄） */
     if (Array.isArray(f.identity)) f.identity = ['一類', '二類', '三類'].filter(function (x) { return f.identity.indexOf(x) >= 0; }).map(function (x) { return '第' + x; })[0] || '';
   }
-  /* 選項改名：舊資料的認知「輕微退化」改稱「退化」 */
-  function migrateWording(f) { if (f && f.cognition === '輕微退化') f.cognition = '退化'; }
+  /* 選項改名：舊資料的認知「輕微退化」改稱「退化」、如廁「臥床使用尿布」改稱「使用尿布」。
+     已備有輔具「拐杖/四腳拐」拆成「單拐」「四腳拐」後無法判斷是哪一種，舊值移到「其他」保留原意（不用「/」，以免被拆成兩項） */
+  function migrateWording(f) {
+    if (!f) return;
+    if (f.cognition === '輕微退化') f.cognition = '退化';
+    if (Array.isArray(f.toilet)) f.toilet = f.toilet.map(function (v) { return v === '臥床使用尿布' ? '使用尿布' : v; });
+    var i = Array.isArray(f.aidsHave) ? f.aidsHave.indexOf('拐杖/四腳拐') : -1;
+    if (i < 0) return;
+    f.aidsHave.splice(i, 1);
+    var old = '拐杖或四腳拐';
+    if (f.aidsHave.indexOf('__other') < 0) { f.aidsHave.push('__other'); f.aidsHave__other = old; }
+    else f.aidsHave__other = nz(f.aidsHave__other) ? f.aidsHave__other + '、' + old : old;
+  }
   function normalize(rec) {
     var b = blankF(); rec.f = rec.f || {};
     ['attendees', 'members', 'problems', 'pCare', 'pPro', 'pAids', 'pRespite', 'pShort', 'pOther'].forEach(function (k) { if (!Array.isArray(rec.f[k])) rec.f[k] = b[k]; });
