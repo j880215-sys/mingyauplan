@@ -74,7 +74,7 @@ var SCHEMA = (function () {
         { id: 'vision', type: 'multi', label: '視力', options: ['正常', '近視', '老花', '白內障', '黃斑部病變', '可看清大字/電視', '視力模糊', '失明'] },
         { id: 'hearing', type: 'multi', label: '聽力', options: [{ v: '正常', l: '正常(可聽清個管問題)' }, '重聽', '使用助聽器'] },
         { id: 'conscious', type: 'single', label: '意識', options: ['清醒', '嗜睡', '混亂'] },
-        { id: 'cognition', type: 'single', label: '認知', options: ['正常', '輕微退化', '失智'] },
+        { id: 'cognition', type: 'single', label: '認知', options: ['正常', '退化', '失智'] },
         { id: 'comm', type: 'single', label: '溝通', options: ['可完整回覆', '簡短回覆', '點頭搖頭', '無口語/無法回覆'] },
         { id: 'lang', type: 'multi', label: '語言', other: true, options: ['國', '台', '客'] },
         { id: 'sensNote', type: 'textarea', label: '補充', rows: 2, ph: '如：經常會有文不對題或答非所問情形', add: true }

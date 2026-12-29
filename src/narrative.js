@@ -186,7 +186,7 @@ var NAR = (function () {
     if (f.conscious === '清醒') parts.push('意識清楚');
     if (f.conscious === '嗜睡') parts.push('意識較嗜睡');
     if (f.conscious === '混亂') parts.push('意識混亂');
-    if (f.cognition === '輕微退化') parts.push('認知功能輕微退化');
+    if (f.cognition === '退化') parts.push('認知功能退化');
     if (f.cognition === '失智') parts.push('有失智情形');
     var lg = vals(f, 'lang');
     if (lg.length && !(lg.length === 1 && lg[0] === '國')) {
@@ -843,7 +843,7 @@ var NAR = (function () {
     if (has(f, 'med', '需他人提醒督促') || has(f, 'med', '他人拿藥給個案服用') || f.medRegular === '不規律' || f.medRegular === '偶爾忘記') s[14] = 1;
     if (f.finance === '部分協助' || f.finance === '完全依賴') s[15] = 1;
     if (f.comm === '點頭搖頭' || f.comm === '無口語/無法回覆' || f.comm === '簡短回覆') s[16] = 1;
-    if (f.cognition === '失智' || f.cognition === '輕微退化') s[17] = 1;
+    if (f.cognition === '失智' || f.cognition === '退化') s[17] = 1;
     if (f.painHas === '有') s[18] = 1;
     if (f.gait === '臥床') s[19] = 1;
     if (has(f, 'skin', '乾燥')) s[20] = 1;

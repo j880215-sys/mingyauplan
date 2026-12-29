@@ -165,6 +165,8 @@ var APP = (function () {
     /* 身分別改為單選「第一類～第三類」：舊資料 ['三類','身障'] → '第三類'（身障另見身心障礙證明欄） */
     if (Array.isArray(f.identity)) f.identity = ['一類', '二類', '三類'].filter(function (x) { return f.identity.indexOf(x) >= 0; }).map(function (x) { return '第' + x; })[0] || '';
   }
+  /* 選項改名：舊資料的認知「輕微退化」改稱「退化」 */
+  function migrateWording(f) { if (f && f.cognition === '輕微退化') f.cognition = '退化'; }
   function normalize(rec) {
     var b = blankF(); rec.f = rec.f || {};
     ['attendees', 'members', 'problems', 'pCare', 'pPro', 'pAids', 'pRespite', 'pShort', 'pOther'].forEach(function (k) { if (!Array.isArray(rec.f[k])) rec.f[k] = b[k]; });
@@ -173,6 +175,7 @@ var APP = (function () {
     migrateVendors(rec.f); if (rec.prev) migrateVendors(rec.prev.f);
     migrateVisitType(rec.f); if (rec.prev) migrateVisitType(rec.prev.f);
     migrateMulti(rec.f); if (rec.prev) migrateMulti(rec.prev.f);
+    migrateWording(rec.f); if (rec.prev) migrateWording(rec.prev.f);
     delete rec.f.rvMode; delete rec.f.rvCond; delete rec.draftChange;      /* 複評摘要版、舊的異動草稿已整併到「計畫更新／異動」 */
     return rec;
   }
